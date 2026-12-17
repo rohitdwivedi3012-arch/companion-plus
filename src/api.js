@@ -15,7 +15,7 @@ export const api = {
   async signOut() { await this.pushOff().catch(() => {}); await sb.auth.signOut({ scope: 'local' }) },
   profile: async () => ok(await sb.from('profiles').select('name,member_no').maybeSingle()),
   async join(name) {
-    ok(await sb.from('profiles').insert({ name, adult_ok: true, consent_version: 1 }))
+    ok(await sb.from('profiles').insert({ name, adult_ok: true, consent_version: 2 }))
     return this.profile()
   },
   rename: async (id, name) => ok(await sb.from('profiles').update({ name }).eq('id', id)),

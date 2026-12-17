@@ -14,7 +14,7 @@ const app = $('#app')
 
 let S = L.blank(), user = null, me = null, rev = 0, rems = [], push = false
 // Things on screen that aren't saved.
-const U = { view: 'loading', tab: 'home', draft: '', find: '', sym: [], note: '', rl: '', rt: '', rd: [0, 1, 2, 3, 4, 5, 6], rn: false, name: '', tip: null, err: '' }
+const U = { view: 'loading', tab: 'home', draft: '', find: '', sym: [], note: '', pop: '', rl: '', rt: '', rd: [0, 1, 2, 3, 4, 5, 6], rn: false, name: '', tip: null, err: '' }
 
 /* ---------- saving ---------- */
 let dirty = false, saving = false, timer
@@ -72,6 +72,13 @@ const media = (art, tint, ...badges) => `<span class="media ${tint}">${art}<span
 // A picture card: picture, title, then up to two quiet lines and some tags.
 const pic = (a, v, m, title, kind = '', meta = '', tags = '') => `<button class="pic" data-a="${a}" data-v="${v}">${m}<b>${title}</b>${kind && `<span>${kind}</span>`}${meta && `<small>${meta}</small>`}${tags && `<span class="tags">${tags}</span>`}</button>`
 const rail = (id, cards, c = '') => `<div class="rail ${c}" id="${id}">${cards.join('')}</div>`
+const DROP = '<svg viewBox="0 0 24 28" aria-hidden="true"><path d="M12 2C8 9 4 13 4 18a8 8 0 0 0 16 0c0-5-4-9-8-16z"/></svg>'
+// The last two weeks as keys, today first. A logged start is a pressed key with a full drop.
+const dayKeys = () => [...Array.from({ length: 14 }, (_, i) => {
+  const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - i)
+  const iso = [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(x => String(x).padStart(2, '0')).join('-'), on = S.periods.includes(iso)
+  return `<button class="key ${i ? '' : 'today'} ${iso === U.pop ? 'pop' : ''}" data-a="day" data-v="${iso}" aria-pressed="${on}" aria-label="Period started ${i ? '' : 'today, '}${t.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${i ? DAYS[t.getDay()] : 'Today'}</small><b>${t.getDate()}</b>${DROP}</button>`
+}), `<button class="key older" data-a="tab" data-v="track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH.cal}"/></svg><small>Older date</small></button>`]
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const hello = () => { const h = new Date().getHours(); return h < 4 || h >= 17 ? 'Good evening' : h < 12 ? 'Good morning' : 'Good afternoon' }
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -81,11 +88,6 @@ const doses = () => dueToday().map(r => tick('d-' + r.id, 'took', r.id, (S.taken
 const ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone
 
-const RECORDED = `<ul><li><b>The person running this test can see:</b> your chosen name, when you open the app and how long you use it.</li>
-<li><b>Their report does not show:</b> your symptoms, period dates, medicines, answers or notes. These are saved in your account, and other users can’t open them.</li>
-<li><b>You should know:</b> the app runs on a database service (Supabase), and the person running this test has technical access to that database. Your Google email is stored there so you can log in.</li>
-<li><b>If you delete your account:</b> your name, email and health entries are erased. Visit times stay, under a number only.</li></ul>`
-
 /* ---------- screens ---------- */
 const V = {
   loading: () => `<section class="hero full center">${plus()}<p>Opening Companion+…</p></section>`,
@@ -94,12 +96,11 @@ const V = {
   login: () => `<section class="hero full login"><div class="top">${brand}</div>${SCENE.desk}<div><h1 class="quote">“Health is a state of complete physical, mental and social well-being and not merely the absence of disease or infirmity.”</h1><p class="s">World Health Organization, Constitution</p>
 <p>Work out if your signs are worth a doctor’s visit, or what to do after a diagnosis. Nothing to buy.</p>
 <button class="go wide" data-a="signin">Continue with Google</button>${U.err && `<p role="alert"><b>${esc(U.err)}</b></p>`}
-<details><summary>What is recorded about me?</summary><div class="s">${RECORDED}</div></details>
 <small>For adults aged 18 and over. This app gives information, not a diagnosis or medical advice. A doctor has not yet reviewed its wording.</small></div></section>`,
   join: () => `<section class="hero"><div class="top">${brand}</div><h1>Before you start</h1><label class="f" for="name">What should we call you?</label><input id="name" maxlength="40" autocomplete="off" value="${esc(U.name)}"><p class="s">A nickname is fine. This is the name that appears in the usage report.</p></section>
-<div class="sec">${card(`<h2>What is recorded</h2>${RECORDED}`)}<section class="card">
+<div class="sec"><section class="card">
 <div class="li"><input type="checkbox" id="adult"><label for="adult">I am 18 or older</label></div>
-<div class="li"><input type="checkbox" id="agree"><label for="agree">I agree to my name, usage times and health entries being stored as described</label></div>
+<div class="li"><input type="checkbox" id="agree"><div><label for="agree">I agree to my name, email, usage times and health entries being stored, where the person running this app can access them</label><div class="s">Other users can’t see them. You can delete your account and entries at any time.</div></div></div>
 <div class="row">${btn('join', 'Start')}${btn('cancelJoin', 'Cancel and remove my login', 'txt')}</div></section></div>`,
   path: () => `<header class="hero"><h1>Hello, ${esc(me.name)}</h1><p>Where are you right now?</p></header><div class="sec">${card(`<div class="pair">${pic('path', 'pre', media(SCENE.check, 'mint'), 'Something feels off', 'Periods, skin, hair or weight. Nobody has explained it yet.')}${pic('path', 'post', media(SCENE.visit, 'blush'), 'I’ve been told I have PCOS', 'I want to know what to do next.')}</div>`)}</div>`,
   tip: () => `<section class="tip full"><p>${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>${ART[U.tip.art]}<h1>${U.tip.title}</h1><p class="big">${U.tip.text}</p>
@@ -120,7 +121,7 @@ ${rail('r-today', [
   pic('tab', 'track', media(board(d, hi), 'mint', d ? badge('cal', 'Day ' + d) : ''), d ? `Day ${d} of this cycle` : 'No period logged yet', '', d ? `Started ${L.nice(last)}` : 'Log your last period to start the count', `${d ? '<i class="k-now">Today</i>' : ''}${d > 1 ? '<i class="k-past">So far</i>' : ''}<i class="k-next">Usual start</i>`),
   pic('openTip', '', media(ART[tip.art], 'sun'), tip.title, 'Today’s tip', tip.source ? `Source: ${tip.source[0]}` : ''),
   pic('tab', 'track', media(SCENE.track, 'blush', g ? badge('cal', count(g.n, 'day')) : ''), 'Days between periods', g ? 'Your latest gap' : 'Log two dates to see your first gap', `${count(S.periods.length, 'date')} logged`),
-], 'big')}<div class="row">${btn('logToday', 'Period started today')}${btn('tab', 'Other date', 'alt', 'track')}</div>`)}
+], 'big')}<h3>Did your period start?</h3><p class="sub">Tap the first day. Tap it again to undo.</p>${rail('r-days', dayKeys(), 'days')}`)}
 ${due && card(`<h2>Medicines today</h2><p class="sub">Tick each one when you’ve taken it.</p>${due}`)}
 ${card(`<h2>${S.path === 'post' ? 'Make sense of your treatment' : 'Get ready to ask for help'}</h2><p class="sub">Pick what would help you most right now.</p>${rail('r-tools', (S.path === 'post' ? ['explain', 'visit', 'remind', 'check'] : ['check', 'visit', 'explain', 'remind']).map(k => tools[k]))}`)}
 ${card(`<h2>${S.path === 'post' ? 'What to do after a diagnosis' : 'What to do before a diagnosis'}</h2><p class="sub">${n} of ${list.length} done. Go in any order.</p><div class="steps" aria-hidden="true">${list.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>
@@ -181,8 +182,7 @@ ${doses() ? card(`<h2>Today</h2><p class="sub">Tick each one when you’ve taken
 <label class="f" for="newName">Change your name</label><input id="newName" maxlength="40" value="${esc(me.name)}"><div class="row">${btn('rename', 'Save name', 'alt')}</div>
 </section><section class="card">
 <h2>Where you are</h2><div class="row">${btn('path', S.path === 'post' ? 'I’m not diagnosed yet' : 'I’ve now been diagnosed', 'alt', S.path === 'post' ? 'pre' : 'post')}</div>
-</section><section class="card">
-<h2>What is recorded</h2>${RECORDED}<div class="row">${btn('signout', 'Log out', 'alt')}</div></section><section class="card">
+</section><section class="card"><div class="row">${btn('signout', 'Log out', 'alt')}</div></section><section class="card">
 <details><summary>Where this information comes from</summary><div class="s"><ul><li><a href="${C.URLS.guide}">2023 International PCOS Guideline</a></li><li><a href="${C.URLS.who}">World Health Organization fact sheet</a></li><li><a href="${C.URLS.pill}">NHS</a> and <a href="https://medlineplus.gov/druginformation.html">MedlinePlus</a> medicine pages</li><li><a href="${C.URLS.rename}">The 2026 name change, The Lancet</a></li><li><a href="${C.URLS.fertility}">Review of fertility after contraception</a></li></ul>This is a prototype. A doctor has not yet reviewed the wording.</div></details>
 <details><summary>Delete my account</summary><div><p>This erases your name, email, health entries and reminders for good. Your visit times stay in the report as “Deleted user”, under a number only.</p><label class="f" for="sure">Type DELETE to confirm</label><input id="sure" autocomplete="off"><div class="row">${btn('wipe', 'Delete my account', 'go danger')}</div></div></details></section></div>`,
 }
@@ -280,7 +280,10 @@ const A = {
     S.result = true; if (!S.done.includes('check')) S.done.push('check'); save(); draw(true)
   },
   edit() { S.result = false; save(); draw(true) },
-  logToday() { addPeriod(L.today()) },
+  day(v) {
+    if (S.periods.includes(v)) return A.unlog(v)
+    U.pop = v; addPeriod(v); U.pop = ''
+  },
   log() { addPeriod($('#pd').value) },
   unlog(v) { change(() => S.periods = S.periods.filter(p => p !== v), 'Removed.') },
   sym(v) { flip(U.sym, v); draw() },
