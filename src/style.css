@@ -64,12 +64,12 @@ h3{font:700 18px/1.2 "Baloo 2",system-ui;margin:22px 0 2px}h3+.sub{margin-bottom
 .rail.days .today{width:80px}.rail.days{grid-template-columns:80px}
 .key{display:grid;justify-items:center;align-content:center;gap:3px;height:96px;padding:6px 2px;border-radius:14px;text-align:center;background:var(--pale);box-shadow:0 6px 0 var(--edge);scroll-snap-align:start;line-height:1.1}
 .key small{font-weight:700}.key b{font:700 23px/1 "Baloo 2",system-ui}.key svg{width:19px;height:22px;fill:none;stroke:var(--coral);stroke-width:2.2;stroke-linejoin:round}
-.today{height:108px;background:var(--t-blush)}.today b{font-size:29px}.today svg{width:23px;height:27px}
-.key:hover{transform:translateY(-2px);box-shadow:0 8px 0 var(--edge)}.key:active{transform:translateY(5px);box-shadow:0 1px 0 var(--edge)}
+.today{height:108px}.today b{font-size:29px}.today svg{width:23px;height:27px}
+@media(hover:hover){.key:hover{transform:translateY(-2px);box-shadow:0 8px 0 var(--edge)}}.key:active{transform:translateY(5px);box-shadow:0 1px 0 var(--edge)}
 .key[aria-pressed=true]{--edge:light-dark(#8f2f20,#7c2a1d);background:light-dark(#c74634,#c74634);color:#fff;transform:translateY(4px);box-shadow:0 2px 0 var(--edge)}
-.key[aria-pressed=true] small{color:#fff}.key[aria-pressed=true] svg{fill:#fff;stroke:#fff}
+.key[aria-pressed=true] small{color:#fff}.key em{font-style:normal;font-weight:700;font-size:14px;line-height:22px;text-decoration:underline;text-underline-offset:3px}.today em{line-height:27px}
 .older svg{stroke:var(--go);width:26px;height:26px;stroke-linecap:round}.older small{color:var(--ink)}
-.pop{animation:press .35s ease-out}.pop svg{animation:fill .6s cubic-bezier(.2,.9,.3,1.5)}
+.pop{animation:press .35s ease-out}.pop em{animation:fill .6s cubic-bezier(.2,.9,.3,1.5)}
 @keyframes press{0%{transform:none}45%{transform:translateY(7px)}}@keyframes fill{0%{transform:translateY(-16px) scale(.3)}}
 
 /* picture cards */

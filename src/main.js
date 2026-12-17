@@ -77,7 +77,7 @@ const DROP = '<svg viewBox="0 0 24 28" aria-hidden="true"><path d="M12 2C8 9 4 1
 const dayKeys = () => [...Array.from({ length: 14 }, (_, i) => {
   const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - i)
   const iso = [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(x => String(x).padStart(2, '0')).join('-'), on = S.periods.includes(iso)
-  return `<button class="key ${i ? '' : 'today'} ${iso === U.pop ? 'pop' : ''}" data-a="day" data-v="${iso}" aria-pressed="${on}" aria-label="Period started ${i ? '' : 'today, '}${t.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${i ? DAYS[t.getDay()] : 'Today'}</small><b>${t.getDate()}</b>${DROP}</button>`
+  return `<button class="key ${i ? '' : 'today'} ${iso === U.pop ? 'pop' : ''}" data-a="day" data-v="${iso}" aria-pressed="${on}" aria-label="Period started ${i ? '' : 'today, '}${t.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${i ? DAYS[t.getDay()] : 'Today'}</small><b>${t.getDate()}</b>${on ? '<em>Undo</em>' : DROP}</button>`
 }), `<button class="key older" data-a="tab" data-v="track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH.cal}"/></svg><small>Older date</small></button>`]
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const hello = () => { const h = new Date().getHours(); return h < 4 || h >= 17 ? 'Good evening' : h < 12 ? 'Good morning' : 'Good afternoon' }
@@ -281,7 +281,8 @@ const A = {
   },
   edit() { S.result = false; save(); draw(true) },
   day(v) {
-    if (S.periods.includes(v)) return A.unlog(v)
+    // No Undo in this message: it would switch the day straight back on.
+    if (S.periods.includes(v)) { change(() => S.periods = S.periods.filter(p => p !== v)); return toast(`${L.nice(v)} is no longer logged.`) }
     U.pop = v; addPeriod(v); U.pop = ''
   },
   log() { addPeriod($('#pd').value) },
