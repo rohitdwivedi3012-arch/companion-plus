@@ -259,3 +259,6 @@ export const JOURNEY = scene(s => {
   const [x, y] = at(74, 3 * 104 + 68, 0)
   s.raw(`<g class="hop"><ellipse cx="${n(x)}" cy="${n(y)}" rx="9" ry="5" fill="#12332e" opacity=".25"/><path d="M${n(x)} ${n(y)}c-4-9-13-14-13-24a13 13 0 0 1 26 0c0 10-9 15-13 24z" fill="${M.coral[1]}"/><circle cx="${n(x)}" cy="${n(y - 24)}" r="5" fill="#fff"/></g>`)
 }, 'art journey', 10)
+
+/* ---------- the flag of India, drawn because Windows has no flag emoji ---------- */
+export const FLAG = `<svg class="flag" viewBox="0 0 90 60" role="img" aria-label="Flag of India"><path d="M0 0h90v20H0z" fill="#ff671f"/><path d="M0 20h90v20H0z" fill="#fff"/><path d="M0 40h90v20H0z" fill="#046a38"/><g stroke="#06038d" fill="none"><circle cx="45" cy="30" r="8.3" stroke-width="1.4"/>${Array.from({ length: 24 }, (_, i) => `<path d="M45 30V22" stroke-width=".6" transform="rotate(${i * 15} 45 30)"/>`).join('')}</g><circle cx="45" cy="30" r="1.7" fill="#06038d"/></svg>`
