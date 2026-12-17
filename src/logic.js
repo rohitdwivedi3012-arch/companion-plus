@@ -1,0 +1,95 @@
+// Pure functions: dates, the check, and the doctor summary. Tested in test/logic.test.js.
+import { SIGNS, RED, QUESTIONS } from './content.js'
+
+const pad = n => String(n).padStart(2, '0')
+export const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const today = () => iso(new Date())
+export const dayNum = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5 }
+export const nice = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) }
+export const clock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'am' : 'pm'}` }
+export const tipIndex = (day, n) => dayNum(day) % n
+export const gaps = periods => periods.slice(1).map((p, i) => ({ from: periods[i], n: dayNum(p) - dayNum(periods[i]) }))
+export const upper = ans => ans.since === '1-3 years' ? 45 : 35
+
+export const blank = () => ({ path: '', ans: { signs: [], red: [] }, result: false, done: [], qs: [], own: [], periods: [], notes: [], taken: {}, seen: '' })
+export function clean(o) {
+  const b = blank(), isDay = d => /^\d{4}-\d\d-\d\d$/.test(d)
+  if (o && typeof o === 'object') for (const k in b) if (o[k] != null && typeof o[k] === typeof b[k] && Array.isArray(o[k]) === Array.isArray(b[k])) b[k] = structuredClone(o[k])
+  for (const k of ['signs', 'red']) if (!Array.isArray(b.ans[k])) b.ans[k] = []
+  if (!['', 'pre', 'post'].includes(b.path)) b.path = ''
+  b.periods = b.periods.filter(isDay).sort()
+  b.notes = b.notes.filter(n => n && isDay(n.d) && Array.isArray(n.s))
+  return b
+}
+
+export const needed = ans => ans.since === 'Not started yet' ? ['age', 'since'] : QUESTIONS.map(q => q[0])
+
+export function judge(a) {
+  const why = [], notes = [], act = []
+  const red = i => a.red.includes(RED[i]), sign = i => a.signs.includes(SIGNS[i])
+  if (red(0) || red(1)) act.push('Get medical care today for very heavy bleeding or severe pain. In India, call 112 in an emergency.')
+  if (red(2)) act.push('Take a pregnancy test. If it is positive and you have pain or bleeding, get care today.')
+  if (red(3)) act.push('See a doctor within days. Fast changes in hair or voice need checking for causes other than PCOS.')
+  if (red(4)) act.push('See a doctor soon. Bleeding after a year without periods always needs checking.')
+  let cycle = false
+  if (a.since === 'Not started yet') { cycle = true; why.push('Periods that haven’t started by 15 should be looked into.') }
+  else if (a.horm === 'Yes') notes.push('Hormonal contraception, pregnancy and breastfeeding change bleeding, so your cycle answers aren’t counted here.')
+  else if (a.since === 'Under 1 year') notes.push('Irregular periods are normal in the first year. A first period after 15 is still worth mentioning to a doctor.')
+  else {
+    const early = a.since === '1-3 years'
+    if (a.gap === 'Under 21' || a.gap === 'Over 45' || (!early && a.gap === '36 to 45')) { cycle = true; why.push(`Your periods are usually outside the 21 to ${early ? 45 : 35} day range expected at your stage.`) }
+    if (a.long === 'Yes') { cycle = true; why.push('You had a gap of more than 90 days.') }
+    if (!early && a.count === 'Fewer than 8') { cycle = true; why.push('You had fewer than 8 periods in a year.') }
+    if (!cycle && a.gap === 'Changes a lot') notes.push('You said your gaps change a lot. Log three or more start dates to see whether they fall outside the usual range.')
+  }
+  const andro = sign(0) || sign(1) || sign(2)
+  if (andro) why.push('You have skin or hair signs that can come from higher androgens: ' + [0, 1, 2].filter(sign).map(i => SIGNS[i].toLowerCase()).join('; ') + '.')
+  if (sign(3)) why.push('Dark, velvety skin can be a sign of insulin resistance. Ask for a blood sugar test.')
+  if (sign(4)) notes.push('Mention the weight change. Thyroid problems and some medicines can also cause it.')
+  if (sign(5)) notes.push('Family history is worth telling the doctor.')
+  if (a.age === '45 or over') notes.push('From the mid-40s, changing periods can also be the start of menopause.')
+  if (['Under 1 year', '1-3 years', '3-8 years'].includes(a.since)) notes.push('Within 8 years of a first period, ultrasound and AMH are not recommended for diagnosing PCOS.')
+  const ask = cycle || andro || sign(3), both = cycle && andro
+  return {
+    act, why, notes, ask,
+    title: act.length ? 'Deal with this first' : both ? 'Yes, worth asking a doctor' : ask ? 'Worth asking a doctor' : 'Nothing here points strongly to PCOS',
+    lead: both ? 'You have two of the signs doctors look for. Other conditions can cause them too, so this is a reason to be assessed, not a diagnosis.'
+      : ask ? 'You have at least one sign that deserves a proper look. This is not a diagnosis.'
+      : 'Keep logging your periods. See a doctor anyway if something bothers you or changes.',
+  }
+}
+
+const LABEL = { age: 'Age', since: 'First period', horm: 'Hormonal contraception, pregnant or breastfeeding', gap: 'Usual days between periods', long: 'Gap over 90 days in past year', count: 'Periods in past 12 months' }
+export function summary(S, questions, meds = []) {
+  const a = S.ans, g = gaps(S.periods)
+  const o = ['For my doctor, ' + nice(today()), S.path === 'post' ? 'I have been told I have PCOS.' : 'I have not been diagnosed. I would like to know if this could be PCOS.']
+  if (S.periods.length) o.push('Last period started: ' + nice(S.periods.at(-1)))
+  if (g.length) o.push('Recent gaps between periods: ' + g.slice(-6).map(x => x.n).join(', ') + ' days')
+  if (meds.length) o.push('Medicines I have reminders for: ' + [...new Set(meds)].join(', '))
+  if (S.result) {
+    for (const k of needed(a)) if (a[k]) o.push(`${LABEL[k]}: ${a[k]}${k === 'since' && a[k] !== 'Not started yet' ? ' ago' : ''}`)
+    if (a.signs.length + a.red.length) o.push('Signs: ' + [...a.signs, ...a.red].join('; '))
+  }
+  const c = {}
+  S.notes.forEach(n => n.s.forEach(x => c[x] = (c[x] || 0) + 1))
+  if (Object.keys(c).length) o.push('Logged: ' + Object.entries(c).map(([k, v]) => `${k} (${v} ${v > 1 ? 'times' : 'time'})`).join(', '))
+  if (questions.length) o.push('', 'My questions:', ...questions.map((q, i) => `${i + 1}. ${q}`))
+  return o.join('\n')
+}
+
+const SKIP = /^(and|the|for|tab|tabs|tablet|tablets|cap|capsule|daily|days|day|once|twice|after|before|food|with|what|how|does|mean|\d+|\d*mg)$/
+export function matcher(query) {
+  const ws = query.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !SKIP.test(w))
+  return text => {
+    if (!query.trim()) return true
+    const x = text.toLowerCase().split(/[^a-z0-9]+/)
+    return ws.some(w => x.some(y => y === w || (w.length > 3 && y.startsWith(w))))
+  }
+}
+
+// Names come from users, so stop a spreadsheet from running one as a formula.
+export const csv = rows => rows.map(r => r.map(v => {
+  let s = v == null ? '' : String(v)
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}).join(',')).join('\r\n')
