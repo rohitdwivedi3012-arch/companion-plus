@@ -9,3 +9,6 @@ supabase/cron.sql
 
 .vercel
 .env*
+
+# Design reference, not ours to publish
+public/Example Design.png
