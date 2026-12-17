@@ -16,6 +16,9 @@ export const M = {
   water: ['#8fdcec', '#5dbfd6', '#3fa3bd'],
 }
 
+M.blush = ['#ffc4b5', '#eda08e', '#d98775']
+M.day = ['var(--day1)', 'var(--day2)', 'var(--day3)']
+
 function scene(fn, cls = 'art', pad = 4) {
   let o = '', x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
   const see = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
@@ -80,7 +83,7 @@ export const SCENE = {
     s.box(106, 96, 0, 34, 46, 5, M.deep)
     s.on('top', 106, 96, 5, rr(3, 4, 28, 38, 3, '#e8f5f1') + `<path d="M17 14v16M9 22h16" stroke="${M.coral[1]}" stroke-width="7"/>`)
     s.cyl(164, 120, 0, 8, 5, M.coral)
-  }, 'art hero'),
+  }),
   check: scene(s => {
     s.box(0, 0, 0, 84, 112, 6, M.wood); s.box(7, 10, 6, 70, 96, 3, M.white)
     s.on('top', 7, 10, 9, [20, 43, 66].map((y, i) => rr(8, y - 5, 16, 16, 4, i < 2 ? M.teal[1] : '#cfe0db') + (i < 2 ? tickPath(11, y + 3, '#fff') : '') + rr(31, y - 2, i ? 24 : 31, 5, 2.5, M.mint[2]) + rr(31, y + 6, 18, 4, 2, M.mint[0])).join(''))
@@ -124,6 +127,10 @@ export const SCENE = {
       } else s.on('top', x, 0, 18, rr(4, 16, 12, 8, 4, i % 2 ? M.mint[0] : M.teal[1]))
     }
     s.cyl(34, 72, 0, 9, 6, M.coral); s.cyl(60, 80, 0, 9, 6, M.sun)
+  }),
+  bottle: scene(s => {
+    s.cyl(40, 30, 0, 24, 46, M.sun); s.cyl(40, 30, 46, 19, 14, M.white)
+    s.cyl(84, 48, 0, 11, 7, M.coral); s.cyl(62, 78, 0, 11, 7, M.white); s.cyl(34, 84, 0, 11, 7, M.coral)
   }),
   account: scene(s => {
     s.box(0, 0, 0, 84, 62, 48, M.teal); s.box(-3, -3, 48, 90, 68, 10, M.mint)
@@ -212,8 +219,43 @@ export function board(day, hi) {
   }, 'board')
   return art.replace('aria-hidden="true"', `id="cycle" role="img" aria-label="${day ? `Day ${day} since your last period started.` : 'No period logged yet.'} The next one usually starts between day 21 and day ${hi}."`)
 }
-M.blush = ['#ffc4b5', '#eda08e', '#d98775']
-M.day = ['var(--day1)', 'var(--day2)', 'var(--day3)']
 
 /* ---------- the logo: a raised plus ---------- */
 export const plus = () => scene(s => { s.box(0, 0, 18, 18, 16, 18, M.teal); s.box(18, 0, 0, 18, 16, 54, M.teal); s.box(36, 0, 18, 18, 16, 18, M.teal) }, 'logo', 1)
+
+/* ---------- opening carousel: four islands climbing from tracking to a doctor's visit ---------- */
+export const JOURNEY = scene(s => {
+  const isle = (i, draw) => {
+    const y = (3 - i) * 104, z = i * 20
+    s.raw(`<g class="isle" style="--i:${i}">`)
+    s.box(0, y, z - 12, 84, 78, 12, M.slab)
+    draw(y, z)
+    // Steps down to the island before it.
+    if (i) { s.box(32, y + 78, z - 12, 22, 13, 5, M.sun); s.box(32, y + 91, z - 19, 22, 13, 5, M.sun) }
+    s.raw('</g>')
+  }
+  isle(3, (y, z) => {
+    s.box(14, y + 6, z, 52, 40, 42, M.white); s.box(11, y + 3, z + 42, 58, 46, 5, M.teal)
+    s.on('left', 14, y + 46, z + 42, rr(6, 9, 11, 12, 2, M.water[1]) + rr(35, 9, 11, 12, 2, M.water[1]) + rr(19, 19, 14, 23, 2, M.deep[0]))
+    s.on('right', 66, y + 46, z + 42, rr(7, 9, 10, 12, 2, M.water[2]) + rr(23, 9, 10, 12, 2, M.water[2]))
+    s.solid('top', 40, y + 26, z + 47, PLUS.replace(/-?\d+/g, v => n(v * .6)), 5, M.coral, 12)
+    s.tree(74, y + 64, z)
+  })
+  isle(2, (y, z) => {
+    s.cyl(24, y + 24, z, 14, 32, M.sun); s.cyl(24, y + 24, z + 32, 11, 9, M.white)
+    s.box(50, y + 8, z, 24, 46, 3, M.teal)
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) s.cyl(57 + c * 11, y + 16 + r * 14, z + 3, 3.6, 3, M.white)
+    s.cyl(20, y + 58, z, 6, 4, M.coral)
+  })
+  isle(1, (y, z) => {
+    s.box(14, y + 6, z, 46, 60, 4, M.wood); s.box(18, y + 12, z + 4, 38, 50, 2, M.white)
+    s.on('top', 18, y + 12, z + 6, [8, 22, 36].map((v, i) => rr(5, v, 8, 8, 2, i < 2 ? M.teal[1] : '#cfe0db') + rr(17, v + 2, 16, 4, 2, M.mint[2])).join(''))
+    s.box(28, y + 4, z + 4, 18, 8, 6, M.teal); s.box(68, y + 14, z, 6, 40, 6, M.sun)
+  })
+  isle(0, (y, z) => {
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { const k = r * 4 + c; s.box(10 + c * 17, y + 8 + r * 16, z, 13, 12, k < 3 ? 6 : k === 3 ? 24 : k > 8 && k < 13 ? 12 : 3, k < 3 ? M.blush : k === 3 ? M.coral : k > 8 && k < 13 ? M.sun : M.mint) }
+  })
+  // The traveller: hops from the first island to the last.
+  const [x, y] = at(74, 3 * 104 + 68, 0)
+  s.raw(`<g class="hop"><ellipse cx="${n(x)}" cy="${n(y)}" rx="9" ry="5" fill="#12332e" opacity=".25"/><path d="M${n(x)} ${n(y)}c-4-9-13-14-13-24a13 13 0 0 1 26 0c0 10-9 15-13 24z" fill="${M.coral[1]}"/><circle cx="${n(x)}" cy="${n(y - 24)}" r="5" fill="#fff"/></g>`)
+}, 'art journey', 10)
