@@ -120,7 +120,10 @@ nav [aria-current]{color:var(--go);font-weight:700}nav [aria-current] span,nav [
 .tip{padding:calc(24px + env(safe-area-inset-top)) 24px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
 .tip h1{font-size:36px}.tip .big{font-size:20px;max-width:30em;margin:10px auto}
 .tip .art{width:min(78vw,340px);height:min(36vh,300px);margin:18px auto}
-.login>.art{display:block;width:100%;max-height:min(40vh,360px);margin:0 auto 16px}
+/* equal space above and below keeps the quote in the middle of the screen */
+.login{display:grid;grid-template-rows:minmax(min-content,1fr) auto minmax(min-content,1fr);gap:14px;justify-items:center;text-align:center;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.above{display:grid;grid-template-rows:auto 1fr;align-items:center;width:100%}.above .top{margin:0}.above .art{display:block;width:100%;height:clamp(96px,50dvh - 214px,340px)}
+.middle{max-width:800px}.middle p{margin:8px 0 0}.below{max-width:460px;width:100%}.below .go.wide{margin:16px auto}
 .breathe{animation:breathe 10s ease-in-out infinite}
 @keyframes breathe{0%,100%{transform:translateY(9px)}50%{transform:translateY(-5px)}}
 .enter .art,.enter .now{animation:settle .5s cubic-bezier(.2,.8,.3,1) both}
@@ -170,7 +173,7 @@ table{border-collapse:collapse;width:100%;font-size:16px}th,td{text-align:left;p
 #offline{top:calc(8px + env(safe-area-inset-top))}
 
 @media(max-width:600px){thead{display:none}tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}tr:last-child{border:0}td{display:flex;gap:10px;border:0;padding:2px 0}td::before{content:attr(data-l);flex:0 0 7em;color:var(--soft)}}
-@media(min-width:700px){h1{font-size:34px}.quote{font-size:31px}.hero,.card,fieldset.card{padding-inline:28px}.rail{margin-inline:-28px;padding-inline:28px;scroll-padding:28px;grid-auto-columns:200px}.big .media.media{height:250px}.banner.banner.banner{height:180px}.pair{grid-template-columns:1fr 1fr}}
+@media(min-width:700px){h1{font-size:34px}.quote{font-size:31px}.above .art{height:clamp(96px,50dvh - 166px,400px)}.hero,.card,fieldset.card{padding-inline:28px}.rail{margin-inline:-28px;padding-inline:28px;scroll-padding:28px;grid-auto-columns:200px}.big .media.media{height:250px}.banner.banner.banner{height:180px}.pair{grid-template-columns:1fr 1fr}}
 @media(min-width:960px){
 #app:not(.wide){max-width:1080px}
 #app:has(nav:not([hidden])){flex-direction:row-reverse;gap:24px}
@@ -178,7 +181,7 @@ table{border-collapse:collapse;width:100%;font-size:16px}th,td{text-align:left;p
 #app:has(nav:not([hidden])) :is(.hero,.card){border-radius:16px}.sec{gap:14px;padding:14px 0}.sec .sec{padding:0}
 .rail{grid-auto-columns:calc((100% - 42px)/4);scrollbar-width:thin}.rail.big{grid-auto-columns:calc((100% - 14px)/2.35)}
 nav{grid-template-columns:1fr;align-content:start;gap:6px;width:196px;margin:28px 0;padding:14px;border-radius:16px;box-shadow:none;align-self:flex-start}
-nav button{display:flex;align-items:center;gap:10px;font-size:16px;padding:6px}nav .face{margin:0 8px}
-.login{display:grid;grid-template-columns:1fr 1fr;gap:0 48px;align-content:center;align-items:center}.login .top{grid-column:1/-1}.login>.art{order:2;max-height:none}}
+nav button{display:flex;align-items:center;gap:10px;font-size:16px;padding:6px}nav .face{margin:0 8px}}
 @media(min-width:900px){.start{grid-template:1fr/minmax(0,1fr) minmax(0,1.1fr);align-items:center;max-width:1080px;margin:auto}.start .journey{order:2}.start .say{padding-bottom:60px}.slide.start{max-width:none;padding-inline:max(0px,calc((100% - 1080px)/2))}}
+@media(max-height:640px){.login{grid-template-rows:auto;gap:8px}.quote{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
