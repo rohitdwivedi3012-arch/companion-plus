@@ -45,6 +45,8 @@ try {
   await p.waitForTimeout(800); await p.reload(); await begin(); await p.locator('#cycle').waitFor(); assert.equal(await p.locator('.tip').count(), 0)
   await p.waitForTimeout(300); assert.match(await p.textContent('#main'), /Medicines today/)
   assert.equal(await p.locator('.back').count(), 0, 'Home has no back link')
+  assert.deepEqual(await p.$$eval('.helpline a', a => a.map(x => x.getAttribute('href'))), ['tel:14416', 'tel:18008914416']); assert.ok(await p.locator('.helpline .flag').isVisible())
+  await p.locator('.helpline').scrollIntoViewIfNeeded(); await shot('9c-helpline')
   await p.locator('[data-a=openTip]').click(); await p.locator('.tip').waitFor(); await tap('Done'); await p.locator('#cycle').waitFor()
   await p.goto(url + '?open=remind'); await tap('Back'); await p.locator('#cycle').waitFor()
   await p.goto(url + 'admin'); await p.getByText('Page not found').waitFor()

@@ -56,6 +56,8 @@ fieldset.card{margin:0;padding:20px}fieldset.card legend{float:left;width:100%;l
 .back{display:flex;align-items:center;gap:4px;padding:8px 10px 8px 0;font-weight:700;color:var(--go)}.back:hover{text-decoration:underline;text-underline-offset:3px}
 .back svg{width:22px;height:22px;margin-left:-5px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 
+.helpline{margin:0;font-size:18px}.helpline a{font-weight:700;white-space:nowrap}.flag{display:inline-block;width:27px;height:18px;vertical-align:-3px;margin-left:4px;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
+
 /* picture cards */
 .media{position:relative;display:grid;place-items:center;height:128px;padding:12px;border-radius:14px;overflow:hidden;background:var(--t-mint)}
 .media svg.art,.media svg.board{display:block;width:100%;height:100%;min-height:0}.media{grid-template-rows:100%}

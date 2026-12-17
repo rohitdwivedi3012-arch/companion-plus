@@ -4,7 +4,7 @@ import '@fontsource/mukta/latin-700.css'
 import './style.css'
 import * as C from './content.js'
 import * as L from './logic.js'
-import { ART, SCENE, board, plus } from './art.js'
+import { ART, FLAG, SCENE, board, plus } from './art.js'
 import { intro } from './intro.js'
 
 const { api } = import.meta.env.MODE === 'demo' ? await import('./demo.js') : await import('./api.js')
@@ -125,7 +125,7 @@ ${due && card(`<h2>Medicines today</h2><p class="sub">Tick each one when you’v
 ${card(`<h2>${S.path === 'post' ? 'Make sense of your treatment' : 'Get ready to ask for help'}</h2><p class="sub">Pick what would help you most right now.</p>${rail('r-tools', (S.path === 'post' ? ['explain', 'visit', 'remind', 'check'] : ['check', 'visit', 'explain', 'remind']).map(k => tools[k]))}`)}
 ${card(`<h2>${S.path === 'post' ? 'What to do after a diagnosis' : 'What to do before a diagnosis'}</h2><p class="sub">${n} of ${list.length} done. Go in any order.</p><div class="steps" aria-hidden="true">${list.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>
 ${list.map(([k, t, w]) => tick('st-' + k, 'step', k, S.done.includes(k), t, w)).join('')}`)}
-${card('<h2>If it’s getting heavy</h2><p class="sub">PCOS can affect mood. In India, Tele-MANAS is free, 24 hours, in many languages: <a href="tel:14416">14416</a>. In an emergency call <a href="tel:112">112</a>.</p>')}</div>`
+${card(`<p class="helpline">In case you are not comfortable speaking, reach out to Tele-MANAS, reachable anytime on <a href="tel:14416">14416</a> or <a href="tel:18008914416">1800-891-4416</a> ${FLAG}</p>`)}</div>`
   },
 
   check: () => {
