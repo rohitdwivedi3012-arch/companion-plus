@@ -1,0 +1,10 @@
+# Only what Vercel needs to build the site. Secrets and backend files stay local.
+.env*
+**/.env*
+/supabase
+/test
+/scripts
+/dist
+/dist-demo
+/undefined
+/SETUP.md

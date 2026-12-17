@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-demo
+.env*
+.vercel
+supabase/.temp
+supabase/admin.sql
+supabase/cron.sql
+
+.vercel
+.env*
