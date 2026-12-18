@@ -3,3 +3,6 @@ project_id = "companion-plus"
 # This function checks its own secret (x-cron-secret).
 [functions.send-reminders]
 verify_jwt = false
+
+[functions.account]
+verify_jwt = false

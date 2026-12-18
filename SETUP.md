@@ -15,7 +15,7 @@ Try it without any accounts: `npm run demo`, then open the address it prints. De
    - While Audience is in testing mode, only the test users you list can log in.
 5. **Supabase > Authentication:**
    - URL Configuration: set Site URL to the app's address, and add `<address>/` and `<address>/admin` as redirect URLs.
-   - Sign In / Providers: turn **Email** off, so Google is the only way in.
+   - Sign In / Providers: turn **Email** on and **Confirm email** off. Username accounts log in through it with a hidden address, so no email is ever sent. Google stays on too.
 6. **Create the keys:** `node scripts/setup.mjs <project-ref> <publishable-key> <app-address> <admin-email>`
 7. **Database and reminders:**
    ```
@@ -24,11 +24,14 @@ Try it without any accounts: `npm run demo`, then open the address it prints. De
    npx supabase db query --remote --file supabase/admin.sql
    npx supabase secrets set --env-file supabase/functions/.env
    npx supabase functions deploy send-reminders
+   npx supabase functions deploy account
    npx supabase db query --remote --file supabase/cron.sql
    ```
 8. **Vercel:** add the three `VITE_` values from `.env.local` as environment variables, then `vercel deploy --prod`.
 
 ## Check on the live site before inviting anyone
+- Sign up with a username, log out, log in again. Try Forgot your Username? and Forgot your password?
+- Three wrong passwords must lock that username for 15 minutes.
 - Log in as a normal user. `/admin` must say "Page not found".
 - Log in with the admin Google account. `/admin` must show the report.
 - With two accounts, confirm neither sees the other's entries.
@@ -37,4 +40,4 @@ Try it without any accounts: `npm run demo`, then open the address it prints. De
 - Ask a gynaecologist to review `src/content.js` and `judge()` in `src/logic.js`.
 
 ## Tests
-`npm test` covers the check and the database privacy rules. `npm run test:ui -- <folder>` walks through the app and saves screenshots.
+`npm test` covers the check, the sign-up rules, the database privacy rules and username accounts (lockouts, answers, resets, admin settings). `npm run test:ui -- <folder>` walks through the app and saves screenshots.

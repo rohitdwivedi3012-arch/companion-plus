@@ -13,7 +13,35 @@ export const api = {
     ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } }))
   },
   async signOut() { await this.pushOff().catch(() => {}); await sb.auth.signOut({ scope: 'local' }) },
-  profile: async () => ok(await sb.from('profiles').select('name,member_no').maybeSingle()),
+
+  // Username accounts. Answers that the app expects (wrong, locked, taken) come back as { error };
+  // anything thrown is a network or server failure.
+  options: async () => ok(await sb.rpc('signup_options')),
+  usernameFree: async u => ok(await sb.rpc('username_free', { u })),
+  async account(body) {
+    const { data, error } = await sb.functions.invoke('account', { body })
+    if (error) throw error
+    return data
+  },
+  async signUp(form) {
+    const r = await this.account({ action: 'signup', ...form })
+    if (r.error) return r
+    ok(await sb.auth.signInWithPassword({ email: r.email, password: form.password }))
+    return {}
+  },
+  async logIn(u, pw) {
+    const r = ok(await sb.rpc('acct_login', { u, pw }))
+    if (r.error) return r
+    ok(await sb.auth.signInWithPassword({ email: r.email, password: pw }))
+    return {}
+  },
+  questionsFor: async (kind, v) => ok(await sb.rpc('acct_questions', { kind, v })),
+  answer: async (kind, v, given) => ok(await sb.rpc('acct_answers', { kind, v, given })),
+  resetPassword(username, token, password) { return this.account({ action: 'reset', username, token, password }) },
+  addQuestion: async q => ok(await sb.rpc('admin_add_question', { q })),
+  setRequired: async n => ok(await sb.rpc('admin_set_required', { n })),
+
+  profile: async () => ok(await sb.from('profiles').select('name,member_no,username').maybeSingle()),
   async join(name) {
     ok(await sb.from('profiles').insert({ name, adult_ok: true, consent_version: 2 }))
     return this.profile()

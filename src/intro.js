@@ -1,4 +1,5 @@
-// The opening carousel: three banners that open Google Maps, then the one the app starts from.
+// The opening carousel: three banners that open Google Maps, then "Start Your Journey".
+// Skip, on every banner, and the end of the last one both lead to the login page.
 // Photos, all free to use: gym, StockSnap LNCLN1NE6K (CC0). Scan and pharmacy, Unsplash
 // photo-1666214280557-f1b5022eb634 and photo-1642055514517-7b52288890ec (Unsplash licence).
 import gym from './photos/gym.webp'
@@ -37,15 +38,14 @@ export function intro(root, done) {
     box.classList.toggle('end', i === LAST)
     slides.forEach((s, k) => { s.inert = k !== i; s.classList.toggle('on', k === i) })
     dots.forEach((d, k) => { d.toggleAttribute('aria-current', k === i); d.classList.toggle('past', k < i) })
-    if (i === LAST) return // the last banner stays
     // The filling bar is the timer, so what you see is always what is left.
     run = fills[i].animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: STAY, fill: 'forwards' })
-    run.onfinish = () => show(i + 1)
+    run.onfinish = () => i === LAST ? end() : show(i + 1)
     tune()
   }
-  const end = () => { over = true; run?.cancel(); document.removeEventListener('visibilitychange', tune); done() }
+  const end = () => { if (over) return; over = true; run?.cancel(); document.removeEventListener('visibilitychange', tune); done() }
 
-  $('.skip').onclick = () => { show(LAST); $('.begin').focus({ preventScroll: true }) }
+  $('.skip').onclick = end
   $('.begin').onclick = end
   dots.forEach(d => d.onclick = () => show(+d.dataset.i))
   $('.pause').onclick = e => {

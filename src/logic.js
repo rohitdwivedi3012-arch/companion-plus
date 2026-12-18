@@ -18,7 +18,8 @@ export function clean(o) {
   for (const k of ['signs', 'red']) if (!Array.isArray(b.ans[k])) b.ans[k] = []
   if (!['', 'pre', 'post'].includes(b.path)) b.path = ''
   b.periods = b.periods.filter(isDay).sort()
-  b.notes = b.notes.filter(n => n && isDay(n.d) && Array.isArray(n.s))
+  // A note with no signs and no text has nothing to show or remove, so it is dropped.
+  b.notes = b.notes.filter(n => n && isDay(n.d) && Array.isArray(n.s) && (n.s.length > 0 || String(n.t ?? '').trim() !== ''))
   return b
 }
 

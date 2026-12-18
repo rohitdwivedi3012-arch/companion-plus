@@ -6,6 +6,7 @@ import * as C from './content.js'
 import * as L from './logic.js'
 import { ART, FLAG, SCENE, board, plus } from './art.js'
 import { intro } from './intro.js'
+import * as R from '../supabase/functions/_shared/rules.js'
 
 const { api } = import.meta.env.MODE === 'demo' ? await import('./demo.js') : await import('./api.js')
 const $ = s => document.querySelector(s)
@@ -14,7 +15,9 @@ const app = $('#app')
 
 let S = L.blank(), user = null, me = null, rev = 0, rems = [], push = false
 // Things on screen that aren't saved.
-const U = { view: 'loading', tab: 'home', draft: '', find: '', sym: [], note: '', pop: '', rl: '', rt: '', rd: [0, 1, 2, 3, 4, 5, 6], rn: false, name: '', tip: null, err: '' }
+const U = { view: 'loading', tab: 'home', draft: '', find: '', sym: [], note: '', pop: '', rl: '', rt: '', rd: [0, 1, 2, 3, 4, 5, 6], rn: false, name: '', tip: null, err: '',
+  // The sign-up, log-in and forgot pages: typed values, errors under each box, and where in the steps.
+  f: {}, fe: {}, show: {}, step: 'ask', opts: null, found: null, token: '', got: '' }
 
 /* ---------- saving ---------- */
 let dirty = false, saving = false, timer
@@ -66,6 +69,25 @@ const brand = `<b class="brand">${plus()}Companion+</b>`
 const back = `<button class="back" data-a="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button>`
 const card = (body, c = '') => `<section class="card ${c}">${body}</section>`
 const page = (title, sub = '') => `<header class="hero">${back}<h1>${title}</h1>${sub && `<p>${sub}</p>`}</header>`
+// Sign-up and log-in pieces. Every box has an error line under it that stays empty until needed.
+const NET = 'Sorry for the inconvenience caused, Please come back after sometime'
+const EMPTY = 'Password can not be empty', MISMATCH = 'Password Mismatch'
+const head = (title, sub = '') => `<header class="hero"><button class="back" data-a="goBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button><h1>${title}</h1>${sub && `<p>${sub}</p>`}</header>`
+const err = id => `<p class="err" id="${id}-err" ${['form', 'consent'].includes(id) ? 'role="alert"' : ''} ${U.fe[id] ? '' : 'hidden'}>${esc(U.fe[id] ?? '')}</p>`
+const EYE = 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'
+// The eye button shows or hides what was typed in a password box. type="button" keeps it from sending the form.
+const peek = id => `<button type="button" class="peek" data-a="peek" data-v="${id}" aria-controls="${id}" aria-pressed="${!!U.show[id]}" aria-label="${U.show[id] ? 'Hide' : 'Show'} password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${EYE}${U.show[id] ? 'M4 4l16 16' : ''}"/></svg></button>`
+const field = (id, label, type, more = '') => {
+  const pw = type === 'password', box = `<input id="${id}" type="${pw && U.show[id] ? 'text' : type}" data-f value="${esc(U.f[id] ?? '')}" aria-describedby="${id}-err${/^s[up]$/.test(id) ? ` ${id}-rules` : ''}" ${U.fe[id] ? 'aria-invalid="true"' : ''} ${more}>`
+  return `<label class="f" for="${id}">${label}</label>${pw ? `<div class="pw">${box}${peek(id)}</div>` : box}${err(id)}`
+}
+const MARK = { yes: 'M5 12l5 5 9-10', no: 'M7 7l10 10M17 7L7 17' }
+const ruleItems = list => list.map(([t, ok]) => `<li class="${ok ? 'yes' : 'no'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MARK[ok ? 'yes' : 'no']}"/></svg>${t}<span class="vh">${ok ? ': met' : ': not met yet'}</span></li>`).join('')
+const rules = (id, list) => `<ul class="rules" id="${id}-rules" aria-label="Guidelines">${ruleItems(list)}</ul>`
+const answerForm = act => `<form data-submit="${act}" novalidate>${card(`${U.found.map(q => field('fa' + q.id, esc(q.text), 'text', 'maxlength="60" autocomplete="off"')).join('')}<button class="go wide" type="submit">Continue</button>${err('form')}`)}</form>`
+const BIGTICK = '<svg class="bigtick" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="44"/><path d="M28 50l13 13 27-29"/></svg>'
+const lockText = m => `Too many wrong tries. This is locked for ${count(m, 'minute')}. Please try again later.`
+const leftText = (what, n) => `${what} ${count(n, 'try', 'tries')} left before it locks for 15 minutes.`
 const GLYPH = { cal: 'M4 6h16v14H4zM4 11h16M8 3v4M16 3v4', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', list: 'M5 7h14M5 12h14M5 17h9', tick: 'M5 12l5 5 9-10' }
 const badge = (g, text) => `<span class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH[g]}"/></svg>${text}</span>`
 const media = (art, tint, ...badges) => `<span class="media ${tint}">${art}<span class="badges">${badges.join('')}</span></span>`
@@ -95,8 +117,38 @@ const V = {
   error: () => `<section class="hero full center"><h1>Couldn’t connect</h1><p>Check your internet, then try again.</p>${btn('reload', 'Try again')}</section>`,
   login: () => `<section class="hero full login"><div class="above"><div class="top">${brand}</div>${SCENE.desk}</div><div class="middle"><h1 class="quote">“Health is a state of complete physical, mental and social well-being and not merely the absence of disease or infirmity.”</h1><p class="s">World Health Organization, Constitution</p></div><div class="below">
 <p>Work out if your signs are worth a doctor’s visit, or what to do after a diagnosis. Nothing to buy.</p>
-<button class="go wide" data-a="signin">Continue with Google</button>${U.err && `<p role="alert"><b>${esc(U.err)}</b></p>`}
+<div class="pair2">${btn('to', 'Sign Up', 'go', 'signup')}${btn('to', 'Already a User', 'alt', 'signin')}</div>
+<button class="alt gmail" data-a="signin">Secure sign on with Gmail</button>${U.err && `<p role="alert"><b>${esc(U.err)}</b></p>`}
+<p class="forgot">${btn('to', 'Forgot your Username?', 'txt', 'forgotUser')}${btn('to', 'Forgot your password?', 'txt', 'forgotPass')}</p>
 <small>For adults aged 18 and over. This app gives information, not a diagnosis or medical advice. A doctor has not yet reviewed its wording.</small></div></section>`,
+  signup: () => {
+    const o = U.opts
+    if (!o) return `${head('Sign Up')}<div class="sec">${card(U.fe.form ? `<p class="err">${esc(U.fe.form)}</p>${btn('to', 'Try again', 'go', 'signup')}` : '<p>Loading…</p>')}</div>`
+    const picked = Array.from({ length: o.required }, (_, i) => String(U.f['q' + i] ?? ''))
+    const qs = picked.map((c, i) => `<label class="f" for="q${i}">Question ${i + 1}</label><select id="q${i}" data-f ${U.fe['q' + i] ? 'aria-invalid="true"' : ''} aria-describedby="q${i}-err"><option value="">Choose a question</option>${o.questions.map(q => `<option value="${q.id}" ${String(q.id) === c ? 'selected' : ''} ${String(q.id) !== c && picked.includes(String(q.id)) ? 'disabled' : ''}>${esc(q.text)}</option>`).join('')}</select>${err('q' + i)}
+${field('a' + i, 'Your answer', 'text', 'maxlength="60" autocomplete="off"')}`).join('')
+    return `${head('Sign Up', 'Make a username and password. Your health entries stay private to you.')}<div class="sec"><form data-submit="createAccount" novalidate>
+${card(`${field('su', 'Username', 'text', 'maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false"')}${rules('su', R.usernameRules(U.f.su))}
+${field('se', 'Email', 'email', 'maxlength="254" autocomplete="email"')}<p class="s">Only used to find your username if you forget it. Your username can’t be your email or phone number.</p>`)}
+${card(`${field('sp', 'Password', 'password', 'maxlength="20" autocomplete="new-password"')}${rules('sp', R.passwordRules(U.f.sp, U.f.su))}${field('sp2', 'Re-enter password', 'password', 'maxlength="20" autocomplete="new-password"')}`)}
+${card(`<h2>Security questions</h2><p class="sub">Choose ${count(o.required, 'question')} and answer ${o.required === 1 ? 'it' : 'them'}. You’ll need ${o.required === 1 ? 'this answer' : 'these answers'} if you forget your username or password. Capital letters don’t matter.</p>${qs}`)}
+${card(`<div class="li"><input type="checkbox" id="adult" data-f ${U.f.adult ? 'checked' : ''}><label for="adult">I am 18 or older</label></div>
+<div class="li"><input type="checkbox" id="agree" data-f ${U.f.agree ? 'checked' : ''}><div><label for="agree">I agree to my username, email, usage times and health entries being stored, where the person running this app can access them</label><div class="s">Other users can’t see them. You can delete your account and entries at any time.</div></div></div>${err('consent')}
+<button class="go wide" type="submit">Create account</button>${err('form')}`)}</form>
+<p class="also s">Already a user? ${btn('to', 'Log in', 'txt', 'signin')}</p></div>`
+  },
+  signin: () => `${head('Log in', 'Welcome back. Usernames are case sensitive.')}<div class="sec"><form data-submit="login" novalidate>${card(`${field('lu', 'Username', 'text', 'maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false"')}
+${field('lp', 'Password', 'password', 'maxlength="20" autocomplete="current-password"')}<button class="go wide" type="submit">Log in</button>${err('form')}`)}</form>
+<p class="forgot">${btn('to', 'Forgot your Username?', 'txt', 'forgotUser')}${btn('to', 'Forgot your password?', 'txt', 'forgotPass')}</p><p class="also s">New here? ${btn('to', 'Sign Up', 'txt', 'signup')}</p></div>`,
+  forgotUser: () => U.step === 'done'
+    ? `<section class="hero full center found">${BIGTICK}<p>Your username is</p><h1 class="uname">${esc(U.got)}</h1>${btn('loginAs', 'Log in', 'go wide', U.got)}</section>`
+    : `${head('Forgot your Username?', U.step === 'ask' ? 'Enter the email you signed up with.' : 'Answer the security questions you chose when you signed up.')}<div class="sec">${U.step === 'ask'
+      ? `<form data-submit="findByEmail" novalidate>${card(`${field('fm', 'Email', 'email', 'maxlength="254" autocomplete="email"')}<button class="go wide" type="submit">Continue</button>${err('form')}`)}</form>`
+      : answerForm('answerForUser')}</div>`,
+  forgotPass: () => `${head(U.step === 'reset' ? 'Reset Password' : 'Forgot your password?', U.step === 'ask' ? 'Enter your username.' : U.step === 'answer' ? 'Answer the security questions you chose when you signed up.' : `Choose a new password for ${esc(U.f.fu)}.`)}<div class="sec">${U.step === 'ask'
+    ? `<form data-submit="findByUsername" novalidate>${card(`${field('fu', 'Username', 'text', 'maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false"')}<button class="go wide" type="submit">Continue</button>${err('form')}`)}</form>`
+    : U.step === 'answer' ? answerForm('answerForPassword')
+    : `<form data-submit="savePassword" novalidate>${card(`${field('sp', 'New password', 'password', 'maxlength="20" autocomplete="new-password"')}${rules('sp', R.passwordRules(U.f.sp, U.f.fu))}${field('sp2', 'Re-enter password', 'password', 'maxlength="20" autocomplete="new-password"')}<button class="go wide" type="submit">Continue</button>${err('form')}`)}</form>`}</div>`,
   join: () => `<section class="hero"><div class="top">${brand}</div><h1>Before you start</h1><label class="f" for="name">What should we call you?</label><input id="name" maxlength="40" autocomplete="off" value="${esc(U.name)}"><p class="s">A nickname is fine. This is the name that appears in the usage report.</p></section>
 <div class="sec"><section class="card">
 <div class="li"><input type="checkbox" id="adult"><label for="adult">I am 18 or older</label></div>
@@ -126,7 +178,7 @@ ${due && card(`<h2>Medicines today</h2><p class="sub">Tick each one when you’v
 ${card(`<h2>${S.path === 'post' ? 'Make sense of your treatment' : 'Get ready to ask for help'}</h2><p class="sub">Pick what would help you most right now.</p>${rail('r-tools', (S.path === 'post' ? ['explain', 'visit', 'remind', 'check'] : ['check', 'visit', 'explain', 'remind']).map(k => tools[k]))}`)}
 ${card(`<h2>${S.path === 'post' ? 'What to do after a diagnosis' : 'What to do before a diagnosis'}</h2><p class="sub">${n} of ${list.length} done. Go in any order.</p><div class="steps" aria-hidden="true">${list.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>
 ${list.map(([k, t, w]) => tick('st-' + k, 'step', k, S.done.includes(k), t, w)).join('')}`)}
-${card(`<p class="helpline">In case you are not comfortable speaking, reach out to Tele-MANAS, reachable anytime on <a href="tel:14416">14416</a> or <a href="tel:18008914416">1800-891-4416</a> ${FLAG}</p>`)}</div>`
+${card(`<p class="helpline">In case you are not comfortable speaking, reach out to Tele‑MANAS, reachable anytime on <a href="tel:14416">14416</a> or <a href="tel:18008914416">1800-891-4416</a> ${FLAG}</p>`)}</div>`
   },
 
   check: () => {
@@ -179,7 +231,7 @@ ${doses() ? card(`<h2>Today</h2><p class="sub">Tick each one when you’ve taken
 <p class="s">Alerts can arrive late or be missed, for example with no internet or battery saver on. Don’t rely on them alone for important medicines. If you miss a dose, check the leaflet or ask a pharmacist before taking extra.</p></section></div>`,
 
   account: () => `${page(esc(me.name))}<div class="sec"><section class="card">${media(SCENE.account, 'mint banner')}
-<label class="f" for="newName">Change your name</label><input id="newName" maxlength="40" value="${esc(me.name)}"><div class="row">${btn('rename', 'Save name', 'alt')}</div>
+${me.username ? `<p>You log in with the username <b>${esc(me.username)}</b>. Usernames can’t be changed.</p>` : `<label class="f" for="newName">Change your name</label><input id="newName" maxlength="40" value="${esc(me.name)}"><div class="row">${btn('rename', 'Save name', 'alt')}</div>`}
 </section><section class="card">
 <h2>Where you are</h2><div class="row">${btn('path', S.path === 'post' ? 'I’m not diagnosed yet' : 'I’ve now been diagnosed', 'alt', S.path === 'post' ? 'pre' : 'post')}</div>
 </section><section class="card"><div class="row">${btn('signout', 'Log out', 'alt')}</div></section><section class="card">
@@ -232,7 +284,7 @@ function toast(t, u) {
   undo = u || null
   const b = $('#toast')
   b.innerHTML = `<span>${esc(t)}</span>${u ? '<button data-a="undo">Undo</button>' : ''}`
-  b.hidden = false; clearTimeout(tm); tm = setTimeout(() => b.hidden = true, u ? 7000 : 4500)
+  b.hidden = false; clearTimeout(tm); tm = setTimeout(() => b.hidden = true, u ? 2000 : 4500) // Saved and Removed, with Undo, go after 2 seconds
 }
 // Undo restores a whole snapshot, so it must not outlive the next change or screen.
 const hideToast = () => { undo = null; $('#toast').hidden = true }
@@ -254,9 +306,162 @@ function maybeTip() {
 
 const openTab = v => { hideToast(); U.tip = null; U.again = false; U.tab = v; draw(true) }
 
+/* ---------- sign-up and log-in ---------- */
+// Shows errors under their boxes and moves to the first one. Returns true when there were any.
+function showErrors(fe) {
+  U.fe = fe
+  const first = Object.keys(fe)[0]
+  if (!first) return false
+  draw()
+  const box = document.getElementById(first) || document.getElementById(first + '-err')
+  box?.focus?.(); box?.scrollIntoView?.({ block: 'center' })
+  return true
+}
+function setErr(id, msg) {
+  if (msg) U.fe[id] = msg; else delete U.fe[id]
+  const e = document.getElementById(id + '-err'), i = document.getElementById(id)
+  if (e) { e.textContent = msg || ''; e.hidden = !msg }
+  i?.toggleAttribute('aria-invalid', !!msg)
+}
+// Runs a request with the button greyed out. A failure to reach the server gets the network message.
+async function busy(fn) {
+  const b = $('#main form button[type=submit]')
+  if (b?.disabled) return
+  if (b) { b.disabled = true; b.dataset.t = b.textContent; b.textContent = 'Please wait…' }
+  try { await fn() } catch (e) { console.error(e); showErrors({ form: NET }) }
+  const b2 = $('#main form button[type=submit]')
+  if (b2?.disabled) { b2.disabled = false; b2.textContent = b2.dataset.t }
+}
+async function findQuestions(kind, id, v, empty, unknown) {
+  if (!v) return showErrors({ [id]: empty })
+  await busy(async () => {
+    const r = await api.questionsFor(kind, v)
+    if (r.error === 'locked') return showErrors({ form: lockText(r.minutes) })
+    if (r.error) return showErrors({ [id]: unknown })
+    U.found = r.questions; U.step = 'answer'; U.fe = {}; draw(true); $('#main input')?.focus()
+  })
+}
+async function checkAnswers(kind, v, then) {
+  const fe = {}, given = {}
+  for (const q of U.found) { const a = U.f['fa' + q.id]; if (!a?.trim()) fe['fa' + q.id] = 'Answer can not be empty'; given[q.id] = a ?? '' }
+  if (showErrors(fe)) return
+  await busy(async () => {
+    const r = await api.answer(kind, v, given)
+    if (r.error === 'locked') return showErrors({ form: lockText(r.minutes) })
+    if (r.error === 'unknown') { U.step = 'ask'; return showErrors({ form: 'We couldn’t find that account any more. Please start again.' }) }
+    if (r.error) return showErrors({ form: leftText('One or more answers are wrong.', r.left) })
+    U.fe = {}; then(r); draw(true)
+  })
+}
+// After a sign-up or log-in: forget what was typed, then open the app.
+async function signedIn() {
+  U.f = {}; U.fe = {}; U.show = {}
+  user = await api.user()
+  await enter()
+}
+// Keeps the guideline ticks and the password errors up to date while typing.
+function live(id) {
+  const f = U.f, name = U.view === 'signup' ? f.su : f.fu
+  if (id === 'su') { $('#su-rules').innerHTML = ruleItems(R.usernameRules(f.su)); setErr('su') }
+  if (['su', 'sp'].includes(id) && $('#sp-rules')) $('#sp-rules').innerHTML = ruleItems(R.passwordRules(f.sp, name))
+  if (id === 'sp' && f.sp) setErr('sp')
+  if (['sp', 'sp2'].includes(id) && f.sp2) setErr('sp2', f.sp2 === f.sp || (id === 'sp2' && (f.sp ?? '').startsWith(f.sp2)) ? '' : MISMATCH)
+  if (/^(se|lu|lp|fm|fu|fa\d+|a\d+)$/.test(id) && f[id]) setErr(id)
+  if (['adult', 'agree'].includes(id) && f.adult && f.agree) setErr('consent')
+}
+// Leaving a password box empty, or with a different password, says so straight away.
+function left(id) {
+  const f = U.f
+  if (['sp', 'sp2'].includes(id) && !f[id]) setErr(id, EMPTY)
+  else if (id === 'sp2' && f.sp2 !== f.sp) setErr('sp2', MISMATCH)
+  if (id === 'su' && R.passes(R.usernameRules(f.su))) {
+    const u = f.su
+    api.usernameFree(u).then(free => { if (!free && U.f.su === u) setErr('su', 'This username is already taken. Please choose another.') }, () => {})
+  }
+}
+
 const A = {
   undo() { const u = undo; undo = null; $('#toast').hidden = true; u?.() },
   reload() { location.reload() },
+  // Moves between the login page and the pages it opens. Leaving a page forgets what was typed on it.
+  async to(v) {
+    if (user) return
+    Object.assign(U, { err: '', f: {}, fe: {}, show: {}, step: 'ask', found: null, token: '', got: '', view: v }); hideToast(); draw(true)
+    if (v === 'signup' && !U.opts) {
+      try { U.opts = await api.options() } catch { U.fe.form = NET }
+      if (U.view === 'signup') draw(true)
+    }
+  },
+  goBack() {
+    if (U.view === 'forgotUser' && U.step === 'answer') { U.step = 'ask'; U.fe = {}; return draw(true) }
+    if (U.view === 'forgotPass' && U.step !== 'ask') { U.step = 'ask'; U.fe = {}; U.token = ''; delete U.f.sp; delete U.f.sp2; return draw(true) }
+    A.to('login')
+  },
+  peek(id) {
+    const i = document.getElementById(id), b = $(`.peek[data-v="${id}"]`), on = !U.show[id]
+    U.show[id] = on; i.type = on ? 'text' : 'password'
+    b.outerHTML = peek(id); $(`.peek[data-v="${id}"]`).focus()
+  },
+  loginAs(name) { A.to('signin'); U.f.lu = name; draw(true); $('#lp')?.focus() },
+  async createAccount() {
+    const f = U.f, o = U.opts, fe = {}
+    if (!f.su) fe.su = 'Username can not be empty'
+    else if (!R.passes(R.usernameRules(f.su))) fe.su = 'This username doesn’t meet the guidelines below.'
+    if (!f.se?.trim()) fe.se = 'Email can not be empty'
+    else if (!R.emailOk(f.se)) fe.se = 'Enter a valid email address, like name@example.com.'
+    if (!f.sp) fe.sp = EMPTY
+    else if (!R.passes(R.passwordRules(f.sp, f.su))) fe.sp = 'This password doesn’t meet the guidelines below.'
+    if (!f.sp2) fe.sp2 = EMPTY
+    else if (f.sp2 !== f.sp) fe.sp2 = MISMATCH
+    const answers = {}
+    for (let i = 0; i < o.required; i++) {
+      const q = f['q' + i]
+      if (!q) fe['q' + i] = 'Choose a question.'
+      else if (q in answers) fe['q' + i] = 'Choose a different question for each one.'
+      if (!R.answerOk(f['a' + i])) fe['a' + i] = f['a' + i]?.trim() ? 'Keep the answer to 60 characters.' : 'Answer can not be empty'
+      if (q) answers[q] = f['a' + i] ?? ''
+    }
+    if (!f.adult || !f.agree) fe.consent = 'Please tick both boxes to continue.'
+    if (showErrors(fe)) return
+    await busy(async () => {
+      const r = await api.signUp({ username: f.su, email: f.se.trim(), password: f.sp, answers, adult: true, agree: true })
+      if (r.error === 'username_taken') return showErrors({ su: 'This username is already taken. Please choose another.' })
+      if (r.error === 'email_taken') return showErrors({ se: 'Another account already uses this email. Try “Forgot your Username?” on the login page.' })
+      if (r.error) return showErrors({ form: 'Something in the form isn’t right. Please check it and try again.' })
+      await signedIn()
+    })
+  },
+  async login() {
+    const f = U.f, fe = {}
+    if (!f.lu) fe.lu = 'Username can not be empty'
+    if (!f.lp) fe.lp = EMPTY
+    if (showErrors(fe)) return
+    await busy(async () => {
+      const r = await api.logIn(f.lu, f.lp)
+      if (r.error === 'locked') return showErrors({ form: lockText(r.minutes) })
+      if (r.error) return showErrors({ form: leftText('Wrong username or password.', r.left) })
+      await signedIn()
+    })
+  },
+  findByEmail() { return findQuestions('email', 'fm', U.f.fm?.trim(), 'Email can not be empty', 'No account uses this email.') },
+  findByUsername() { return findQuestions('username', 'fu', U.f.fu, 'Username can not be empty', 'No account has this username. Usernames are case sensitive.') },
+  answerForUser() { return checkAnswers('email', U.f.fm.trim(), r => { U.got = r.username; U.step = 'done' }) },
+  answerForPassword() { return checkAnswers('username', U.f.fu, r => { U.token = r.token; U.step = 'reset' }) },
+  async savePassword() {
+    const f = U.f, fe = {}
+    if (!f.sp) fe.sp = EMPTY
+    else if (!R.passes(R.passwordRules(f.sp, f.fu))) fe.sp = 'This password doesn’t meet the guidelines below.'
+    if (!f.sp2) fe.sp2 = EMPTY
+    else if (f.sp2 !== f.sp) fe.sp2 = MISMATCH
+    if (showErrors(fe)) return
+    await busy(async () => {
+      const r = await api.resetPassword(f.fu, U.token, f.sp)
+      if (r.error === 'expired') { U.step = 'ask'; U.token = ''; return showErrors({ form: 'That took more than 10 minutes, so please start again.' }) }
+      if (r.error) return showErrors({ sp: 'This password doesn’t meet the guidelines below.' })
+      const name = f.fu
+      A.loginAs(name); toast('Your new password is saved. Log in with it now.')
+    })
+  },
   async signin() { U.err = ''; sessionStorage.setItem('signing-in', '1'); try { await api.signIn() } catch { sessionStorage.removeItem('signing-in'); U.err = 'Google login didn’t open. Please try again.'; draw() } },
   async join() {
     const name = $('#name').value.trim()
@@ -286,15 +491,15 @@ const A = {
     U.pop = v; addPeriod(v); U.pop = ''
   },
   log() { addPeriod($('#pd').value) },
-  unlog(v) { change(() => S.periods = S.periods.filter(p => p !== v), 'Removed.') },
+  unlog(v) { if (S.periods.includes(v)) change(() => S.periods = S.periods.filter(p => p !== v), 'Removed.') },
   sym(v) { flip(U.sym, v); draw() },
   saveNote() {
     if (!U.sym.length && !U.note.trim()) return toast('Pick a sign or write a note first.')
     change(() => { S.notes.push({ d: L.today(), s: U.sym, t: U.note.trim() }); U.sym = []; U.note = '' }, 'Saved.')
   },
-  unnote(v) { change(() => S.notes.splice(+v, 1), 'Removed.') },
+  unnote(v) { if (S.notes[+v]) change(() => S.notes.splice(+v, 1), 'Removed.') },
   own() { const t = U.draft.trim(); if (!t) return toast('Write a question first.'); U.draft = ''; change(() => { if (!S.own.includes(t)) S.own.push(t) }) },
-  unown(v) { change(() => S.own.splice(+v, 1), 'Removed.') },
+  unown(v) { if (S.own[+v] != null) change(() => S.own.splice(+v, 1), 'Removed.') },
   addsaid(v) { if (!S.own.includes(v)) change(() => S.own.push(v), 'Added to your visit questions.') },
   async copy() { try { await navigator.clipboard.writeText($('#sum').textContent); toast('Copied. Paste it into your notes or a message.') } catch { toast('Copy was blocked. Press and hold the text to select it.') } },
   took(v) {
@@ -352,6 +557,14 @@ document.addEventListener('input', e => {
   if (['find', 'draft', 'note', 'rl', 'rt', 'name'].includes(i)) { U[i] = e.target.value; if (i === 'find') $('#hits').innerHTML = hits() }
 })
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'draft') A.own() })
+document.addEventListener('input', e => {
+  const t = e.target
+  if (!t.matches('[data-f]')) return
+  U.f[t.id] = t.type === 'checkbox' ? t.checked : t.value
+  if (t.tagName === 'SELECT') { setErr(t.id); draw() } else live(t.id)
+})
+document.addEventListener('focusout', e => { if (e.target.matches('[data-f]')) left(e.target.id) })
+document.addEventListener('submit', e => { e.preventDefault(); A[e.target.dataset.submit]?.() })
 
 /* ---------- start ---------- */
 async function start() {
@@ -365,15 +578,19 @@ async function start() {
     user = await api.user()
     if (/^\/admin\/?$/.test(location.pathname)) return (await import('./admin.js')).admin(api, user, $('#main'))
     if (!user) { U.view = 'login'; return draw(true) }
-    me = await api.profile()
-    if (!me) { U.view = 'join'; return draw(true) }
-    const [e, r, p] = await Promise.all([api.load(), api.reminders(), api.pushState().catch(() => false)])
-    S = L.clean(e?.data); rev = e?.rev ?? 0; rems = r; push = p
-    U.view = 'app'
-    if (new URLSearchParams(location.search).get('open') === 'remind') U.tab = 'remind'
-    history.replaceState({ tab: U.tab, i: 0 }, '')
-    draw(true); track(); maybeTip()
+    await enter()
   } catch (err) { console.error(err); U.view = 'error'; draw(true) }
+}
+// Opens the app for the signed-in user, or the "Before you start" page for a new Google account.
+async function enter() {
+  me = await api.profile()
+  if (!me) { U.view = 'join'; return draw(true) }
+  const [e, r, p] = await Promise.all([api.load(), api.reminders(), api.pushState().catch(() => false)])
+  S = L.clean(e?.data); rev = e?.rev ?? 0; rems = r; push = p
+  U.view = 'app'
+  if (new URLSearchParams(location.search).get('open') === 'remind') U.tab = 'remind'
+  history.replaceState({ tab: U.tab, i: 0 }, '')
+  draw(true); track(); maybeTip()
 }
 document.addEventListener('visibilitychange', async () => {
   if (U.view !== 'app') return
