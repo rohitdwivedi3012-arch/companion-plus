@@ -84,7 +84,7 @@ export const api = {
   async deleteAccount() { const u = get('profile', {})?.username; put('accounts', accounts().filter(a => a.username !== u)); for (const k of ['user', 'profile', 'entries', 'rem', 'push']) sessionStorage.removeItem('demo-' + k) },
   async report() {
     if (!new URLSearchParams(location.search).has('admin')) throw { code: '42501' }
-    const m = [[4, 'Sample Asha', 'Active', 9, 0.02, 6, 2840], [3, 'Sample Meera', 'Active', 12, 2, 4, 1310], [2, 'Sample Kavya', 'Dropped user', 40, 21, 2, 420], [1, null, 'Deleted user', null, 30, 3, 900]]
+    const m = [[4, 'Sample Asha', 'Active', 9, 0.02, 6, 2840], [3, 'Sample Meera', 'Active', 12, 2, 4, 1310], [2, 'Sample Kavya', 'Dropped user', 50, 35, 2, 420], [1, null, 'Deleted user', null, 30, 3, 900]]
     return {
       members: [...accounts().map((a, i) => ({ no: 10 + i, name: a.username, username: a.username, status: 'Active', joined: ago(0), last_seen: ago(0), visits: 0, seconds: 0, password_set: true })),
         ...m.map(([no, name, status, j, l, visits, seconds]) => ({ no, name, username: no === 4 ? 'SampleAsha1' : null, status, joined: j && ago(j), last_seen: ago(l), visits, seconds, password_set: no === 4 }))],

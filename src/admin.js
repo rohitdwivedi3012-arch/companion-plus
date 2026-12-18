@@ -71,7 +71,7 @@ export async function admin(api, user, main) {
   sun.append(nums, row)
 
   sec.append(el('h2', 'Users'), m.length ? table(['ID', 'Name', 'Username', 'Registered', 'Password', 'Status', 'Last opened', 'Visits', 'Time used'], m.map(x => [id(x.no), name(x), x.username ?? '', when(x.joined), pw(x), x.status, when(x.last_seen), x.visits, time(Number(x.seconds))])) : el('p', 'Nobody has joined yet.'))
-  sec.append(el('p', '“Dropped user” means no visit for 14 days. Time counts only while the app is on screen, to within about half a minute. Passwords are stored only as a one-way hash, so nobody can read them, the owner included.', 's'))
+  sec.append(el('p', 'Status will be turned Dropped if the user doesn’t log in for 30 days.', 's'))
   signupSettings(api, d, sec, () => admin(api, user, main))
   sec.append(el('h2', 'Visits'))
   const q = el('input'); q.placeholder = 'Filter by name or ID'; q.setAttribute('aria-label', 'Filter visits by name or ID')
