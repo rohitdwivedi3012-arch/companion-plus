@@ -1,27 +1,14 @@
 // Runs the real migration in an in-memory Postgres and tries to break the privacy rules.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { PGlite } from '@electric-sql/pglite'
+import { database } from './pg.js'
 
 const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b', O = '00000000-0000-0000-0000-00000000000c', F = '00000000-0000-0000-0000-00000000000f'
-const db = new PGlite()
-await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
-create schema auth; grant usage on schema auth to public;
-create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
-create table auth.identities (user_id uuid references auth.users on delete cascade, provider text, identity_data jsonb);
-create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;`)
-await db.exec(readFileSync(new URL('../supabase/migrations/20261216000000_init.sql', import.meta.url), 'utf8'))
+const { db, as } = await database()
 await db.exec(`insert into private.admins values ('owner@example.com');
 insert into auth.users values ('${A}','a@example.com',now()),('${B}','b@example.com',now()),('${O}','owner@example.com',now()),('${F}','Owner@example.com',now());
-insert into auth.identities values ('${A}','google','{"email":"a@example.com"}'),('${O}','google','{"email":"owner@example.com"}'),('${F}','email','{"email":"owner@example.com"}');`)
+insert into auth.identities values ('${A}','google','{"email":"a@example.com"}'),('${B}','google','{"email":"b@example.com"}'),('${O}','google','{"email":"owner@example.com"}'),('${F}','email','{"email":"owner@example.com"}');`)
 
-const as = async (uid, sql, p, role = 'authenticated') => {
-  await db.exec(`set app.uid = '${uid ?? ''}'; set role ${role}`)
-  try { return (await db.query(sql, p)).rows } finally { await db.exec('reset role') }
-}
 const no = (p, m) => assert.rejects(p, m)
 const join = (u, n) => as(u, 'insert into profiles (name, adult_ok, consent_version) values ($1, true, 1)', [n])
 const V = '11111111-1111-1111-1111-111111111111'

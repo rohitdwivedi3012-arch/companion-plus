@@ -8,7 +8,7 @@ const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceSc
 p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()))
 const tap = t => p.getByRole('button', { name: t, exact: true }).first().click()
 const open = async v => { await tap('Home'); await p.locator(`.rail [data-v=${v}]`).first().click() }
-const begin = async () => { await tap('Skip'); await tap('Let’s begin') }
+const begin = () => tap('Skip')
 const shot = async n => {
   const w = await p.evaluate(() => { const m = document.querySelector('#main'); return m.scrollWidth - m.clientWidth })
   assert.ok(w <= 0, `${n} is ${w}px too wide`)
@@ -18,12 +18,21 @@ try {
   // The opening carousel: three Maps banners, 3 seconds each, then it stays on the last.
   await p.goto(url); const now = () => p.evaluate(() => [...document.querySelectorAll('.dot')].findIndex(d => d.hasAttribute('aria-current')))
   await p.waitForFunction(() => document.querySelector('.dot[aria-current]')); const t0 = Date.now(), seen = []
-  for (const i of [1, 2, 3]) { await p.waitForFunction(n => document.querySelectorAll('.dot')[n].hasAttribute('aria-current'), i, { polling: 20 }); seen.push(Date.now() - t0) }
-  seen.forEach((t, i) => assert.ok(Math.abs(t - 3000 * (i + 1)) < 450, `banner ${i + 2} came at ${t} ms`)); await p.waitForTimeout(3600); assert.equal(await now(), 3, 'stays on the last banner')
+  // Every banner, the last included, has a Skip that can be seen.
+  const skip = async n => assert.ok(await p.locator('.skip').isVisible(), `Skip shows on banner ${n}`)
+  await skip(1)
   assert.deepEqual(await p.$$eval('.slide a', a => a.map(x => new URL(x.href).searchParams.get('query'))), ['gym near me', 'diagnostic centre near me', 'medical store near me'])
+  for (const i of [1, 2, 3]) { await p.waitForFunction(n => document.querySelectorAll('.dot')[n].hasAttribute('aria-current'), i, { polling: 20 }); seen.push(Date.now() - t0); await skip(i + 1) }
+  seen.forEach((t, i) => assert.ok(Math.abs(t - 3000 * (i + 1)) < 450, `banner ${i + 2} came at ${t} ms`))
+  // When the last banner's time is up, the login page opens by itself.
+  await p.getByText('Health is a state of complete').waitFor({ timeout: 4500 }); assert.ok(Date.now() - t0 >= 11500, 'the last banner also stays 3 seconds')
   await p.reload(); await p.waitForFunction(() => document.querySelector('.dot[aria-current]')); assert.equal(await now(), 0, 'a refresh starts from the first banner')
+  // Skip from the first banner goes straight to the login page and its options.
   await begin(); await p.getByText('Health is a state of complete').waitFor(); await shot('1-login')
-  await tap('Continue with Google'); await p.getByText('Before you start').waitFor()
+  for (const [t, h] of [['Sign Up', 'Sign Up'], ['Already a User', 'Log in'], ['Forgot your Username?', 'Forgot your Username?'], ['Forgot your password?', 'Forgot your password?']]) {
+    await tap(t); await p.getByRole('heading', { name: h }).waitFor(); await tap('Back'); await p.getByText('Health is a state of complete').waitFor()
+  }
+  await tap('Secure sign on with Gmail'); await p.getByText('Before you start').waitFor()
   await p.fill('#name', '<b>Asha</b>'); await tap('Start'); assert.match(await p.textContent('#toast'), /18/)
   await p.check('#adult'); await p.check('#agree'); await shot('2-join'); await tap('Start')
   await p.getByText('Hello, <b>Asha</b>').waitFor(); await p.getByText('Something feels off').click()
@@ -34,6 +43,9 @@ try {
   const bg = i => p.locator('.key').nth(i).evaluate(k => getComputedStyle(k).backgroundColor)
   assert.equal(await bg(0), await bg(1), 'an unlogged today looks like any other unlogged day'); assert.equal(await p.locator('#toast button').count(), 0)
   await day0.click(); await tap('Undo'); assert.equal(await lit(), 'false', 'Undo takes it off'); await day0.click(); assert.equal(await lit(), 'true')
+  // The Saved/Removed message with Undo leaves after 2 seconds.
+  assert.ok(await p.locator('#toast').isVisible()); await p.waitForTimeout(1600); assert.ok(await p.locator('#toast').isVisible(), 'still there at 1.6 s')
+  await p.waitForTimeout(700); assert.ok(await p.locator('#toast').isHidden(), 'gone by 2.3 s')
   assert.equal(await p.locator('.key').count(), 15); await shot('4-home'); await p.locator('#r-days').scrollIntoViewIfNeeded(); await shot('4b-days')
   await open('check'); assert.ok(await p.locator('#toast').isHidden(), 'undo must not outlive the screen')
   for (const [k, v] of Object.entries({ age: '18 to 44', since: 'Over 8 years', horm: 'No', gap: '36 to 45', long: 'Yes', count: 'Fewer than 8' })) await p.locator(`#f-${k}`).getByRole('button', { name: v, exact: true }).click()
@@ -60,6 +72,105 @@ try {
   await p.setViewportSize({ width: 1200, height: 800 }); await shot('11-admin-wide')
   await p.setViewportSize({ width: 360, height: 740 }); await p.emulateMedia({ colorScheme: 'dark' }); await p.goto(url); await begin(); await p.locator('#nav button').first().waitFor(); await shot('12-dark')
   await tap('Account'); await p.getByText('Delete my account').first().click(); await p.fill('#sure', 'DELETE'); await p.locator('[data-a=wipe]').click(); await begin(); await p.getByText('Health is a state of complete').waitFor()
-  assert.deepEqual(errors, []); console.log('UI walkthrough passed')
+
+  // ---------- Sign-up with a username, and everything that hangs off it ----------
+  await p.emulateMedia({ colorScheme: 'light' })
+  const err = async id => (await p.locator(`#${id}-err`).isVisible()) ? (await p.textContent(`#${id}-err`)).trim() : ''
+  const marks = async box => p.$$eval(`#${box}-rules li`, l => l.map(x => x.className).join(' '))
+  await tap('Sign Up'); await p.locator('#su').waitFor()
+  assert.equal(await marks('su'), 'no no no', 'username guidelines start red')
+  await p.fill('#su', 'asha9876543210'); assert.equal(await marks('su'), 'yes yes no', 'a phone number is refused')
+  await p.fill('#su', 'Asha2026'); assert.equal(await marks('su'), 'yes yes yes')
+  // Leaving a password box empty says so under that box.
+  await p.focus('#sp'); await p.focus('#sp2'); assert.equal(await err('sp'), 'Password can not be empty')
+  await p.focus('#se'); assert.equal(await err('sp2'), 'Password can not be empty')
+  await p.fill('#sp', 'asha2026'); assert.equal(await marks('sp'), 'yes no yes no yes no', 'no capital, no special, contains the username')
+  assert.equal(await err('sp'), '', 'typing clears the empty-box error')
+  await p.fill('#sp', 'Suuun$hine'); assert.equal(await marks('sp'), 'yes yes yes yes no yes', 'three in a row')
+  await p.fill('#sp', 'Sun$hine9'); assert.equal(await marks('sp'), 'yes yes yes yes yes yes')
+  // The eye on the right of each password box shows and hides what was typed.
+  const kind = id => p.getAttribute(`#${id}`, 'type')
+  assert.equal(await kind('sp'), 'password'); assert.equal(await kind('sp2'), 'password')
+  await p.locator('.peek[data-v=sp]').click(); assert.equal(await kind('sp'), 'text'); assert.equal(await kind('sp2'), 'password', 'each box has its own eye')
+  assert.equal(await p.getAttribute('.peek[data-v=sp]', 'aria-label'), 'Hide password'); assert.equal(await p.inputValue('#sp'), 'Sun$hine9')
+  const eye = await p.evaluate(() => { const i = document.querySelector('#sp').getBoundingClientRect(), b = document.querySelector('.peek[data-v=sp]').getBoundingClientRect(); return [Math.round(i.right - b.right), Math.round((b.top + b.bottom) / 2 - (i.top + i.bottom) / 2)] })
+  assert.ok(eye[0] >= 0 && eye[0] <= 8 && Math.abs(eye[1]) <= 3, `eye sits at the right, centred: ${eye}`)
+  await shot('13a-eye'); await p.locator('.peek[data-v=sp]').click(); assert.equal(await kind('sp'), 'password')
+  await p.fill('#sp2', 'Sun$hine8'); await p.focus('#se'); assert.equal(await err('sp2'), 'Password Mismatch')
+  await p.fill('#sp2', 'Sun$hine9'); assert.equal(await err('sp2'), '')
+  await p.fill('#se', 'Asha@Example.com')
+  assert.equal(await p.locator('#q2').count(), 0, 'two questions by default')
+  await p.selectOption('#q0', { label: 'What is your pet name?' })
+  assert.ok(await p.locator('#q1 option', { hasText: 'What is your pet name?' }).isDisabled(), 'a question can’t be picked twice')
+  await p.selectOption('#q1', { label: 'What is your birth month?' })
+  assert.equal(await p.inputValue('#su'), 'Asha2026', 'choosing a question keeps what was typed')
+  await p.fill('#a0', 'Bruno'); await tap('Create account')
+  assert.equal(await err('a1'), 'Answer can not be empty'); assert.equal(await err('consent'), 'Please tick both boxes to continue.')
+  await p.fill('#a1', 'March'); await p.check('#adult'); await p.check('#agree'); await shot('13-signup'); await tap('Create account')
+  await p.getByText('Hello, Asha2026').waitFor(); await p.getByText('Something feels off').click(); await p.locator('.tip').waitFor(); await tap('Start my day')
+  const logOut = async () => { await tap('Account'); await tap('Log out'); await begin(); await p.getByText('Health is a state of complete').waitFor() }
+  await tap('Account'); assert.match(await p.textContent('#main'), /username Asha2026/); assert.equal(await p.locator('#newName').count(), 0, 'usernames can’t be renamed')
+  await tap('Log out'); await begin()
+
+  // The same username with other capitals, and the same email, are refused.
+  await tap('Sign Up'); await p.fill('#su', 'ASHA2026'); await p.focus('#se'); await p.getByText('This username is already taken. Please choose another.').waitFor()
+  await tap('Back'); await p.getByText('Health is a state of complete').waitFor()
+
+  // Log in: empty boxes, case-sensitive usernames, then in.
+  await tap('Already a User'); await tap('Log in')
+  assert.equal(await err('lu'), 'Username can not be empty'); assert.equal(await err('lp'), 'Password can not be empty')
+  await p.fill('#lu', 'asha2026'); await p.fill('#lp', 'Sun$hine9'); await tap('Log in')
+  await p.getByText('Wrong username or password. 2 tries left before it locks for 15 minutes.').waitFor()
+  await p.fill('#lu', 'Asha2026'); await tap('Log in'); await p.locator('#cycle').waitFor()
+
+  // Admin: questions can be added, never removed; the number to answer can change.
+  await p.goto(url + 'admin?admin'); await p.getByRole('heading', { name: 'Security questions' }).waitFor()
+  assert.equal(await p.locator('.qlist li').count(), 5); assert.equal(await p.locator('.qlist').getByText('Built in, always available').count(), 5)
+  assert.equal(await p.locator('.qlist button').count(), 0, 'nothing to remove')
+  assert.ok((await p.textContent('table')).includes('Asha2026'), 'the username is listed'); assert.ok(!(await p.textContent('#main')).includes('Sun$hine9'))
+  await p.fill('#newq', 'What was your first phone?'); await tap('Add question'); await p.locator('.qlist').getByText('What was your first phone?').waitFor()
+  await p.selectOption('#needq', '3'); await tap('Save'); await p.getByText('Saved. New users will answer 3.').waitFor(); await shot('16-admin-questions')
+  await p.goto(url); await begin(); await p.locator('#cycle').waitFor(); await logOut()
+  await tap('Sign Up'); await p.locator('#q2').waitFor(); assert.equal(await p.locator('#q3').count(), 0, 'new users now answer 3')
+  assert.equal(await p.locator('#q0 option', { hasText: 'What was your first phone?' }).count(), 1); await tap('Back')
+
+  // Forgot username: email, then the saved questions, then the username with a big green tick.
+  await tap('Forgot your Username?'); await p.fill('#fm', 'nobody@example.com'); await tap('Continue'); assert.equal(await err('fm'), 'No account uses this email.')
+  await p.fill('#fm', 'asha@example.com'); await tap('Continue'); await p.getByText('What is your pet name?').waitFor()
+  assert.equal(await p.locator('#main input').count(), 2, 'Asha keeps her 2 questions after the admin change')
+  await p.fill('#fa1', 'bruno'); await p.fill('#fa4', 'April'); await tap('Continue')
+  await p.getByText('One or more answers are wrong. 2 tries left before it locks for 15 minutes.').waitFor()
+  await p.fill('#fa4', '  MARCH '); await tap('Continue'); await p.locator('.uname').waitFor()
+  assert.equal((await p.textContent('.uname')).trim(), 'Asha2026'); assert.ok(await p.locator('.bigtick').isVisible())
+  const mid = await p.evaluate(() => { const r = document.querySelector('.uname').getBoundingClientRect(), t = document.querySelector('.bigtick').getBoundingClientRect(); return [Math.round(r.left + r.width / 2 - innerWidth / 2), Math.round(t.left + t.width / 2 - innerWidth / 2), t.bottom <= r.top] })
+  assert.ok(Math.abs(mid[0]) <= 2 && Math.abs(mid[1]) <= 2 && mid[2], `username centred under the tick: ${mid}`); await shot('14-username')
+  await tap('Log in'); assert.equal(await p.inputValue('#lu'), 'Asha2026', 'the username is filled in'); await tap('Back')
+
+  // Forgot password: username, the same questions, then a new password with the same guidelines.
+  await tap('Forgot your password?'); await p.fill('#fu', 'Asha2026'); await tap('Continue')
+  await p.fill('#fa1', 'Bruno'); await p.fill('#fa4', 'March'); await tap('Continue'); await p.getByRole('heading', { name: 'Reset Password' }).waitFor()
+  assert.equal(await marks('sp'), 'no no no no no no')
+  await p.fill('#sp', 'xAsha2026!'); assert.equal(await marks('sp'), 'yes yes yes yes yes no', 'still can’t contain the username')
+  await p.fill('#sp', 'Moon&light7'); await p.fill('#sp2', 'Moon&light'); await tap('Continue'); assert.equal(await err('sp2'), 'Password Mismatch')
+  await p.fill('#sp2', 'Moon&light7'); await shot('15-reset'); await tap('Continue')
+  await p.getByText('Your new password is saved. Log in with it now.').waitFor(); assert.equal(await p.inputValue('#lu'), 'Asha2026')
+  await p.fill('#lp', 'Sun$hine9'); await tap('Log in'); await p.getByText('Wrong username or password. 2 tries left').waitFor()
+  await p.fill('#lp', 'Moon&light7'); await tap('Log in'); await p.locator('#cycle').waitFor()
+  await logOut()
+
+  // Three wrong passwords lock the account, even against the right one.
+  await tap('Already a User'); await p.fill('#lu', 'Asha2026')
+  for (const t of ['2 tries', '1 try']) { await p.fill('#lp', 'Wrong$pass1'); await tap('Log in'); await p.getByText(`Wrong username or password. ${t} left`).waitFor() }
+  await p.fill('#lp', 'Wrong$pass1'); await tap('Log in'); await p.getByText('Too many wrong tries. This is locked for 15 minutes.').waitFor()
+  await p.fill('#lp', 'Moon&light7'); await tap('Log in'); await p.getByText('Too many wrong tries. This is locked for 15 minutes.').waitFor(); await shot('17-locked')
+
+  // No connection: the apology, and nothing lost.
+  await p.goto(url + '?offline'); await begin(); await tap('Sign Up'); await p.locator('#q2').waitFor()
+  await p.fill('#su', 'Meera2026'); await p.fill('#se', 'meera@example.com'); await p.fill('#sp', 'Sun$hine9'); await p.fill('#sp2', 'Sun$hine9')
+  for (const i of [0, 1, 2]) { await p.selectOption(`#q${i}`, { index: i + 1 }); await p.fill(`#a${i}`, 'x') }
+  await p.check('#adult'); await p.check('#agree'); await tap('Create account')
+  assert.equal(await err('form'), 'Sorry for the inconvenience caused, Please come back after sometime'); assert.equal(await p.inputValue('#su'), 'Meera2026')
+
+  assert.deepEqual(errors.filter(e => !/offline/.test(e)), []); console.log('UI walkthrough passed')
 } catch (e) { await p.screenshot({ path: `${out}/fail.png` }); console.error(e, errors); process.exitCode = 1 }
 await b.close(); await srv.close()

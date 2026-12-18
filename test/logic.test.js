@@ -23,3 +23,7 @@ test('prescription search finds brands and ignores filler', () => {
 })
 test('bad saved data is repaired', () => { const s = L.clean({ periods: ['x', '2026-01-02'], ans: {}, path: 'zz', notes: [null] }); assert.deepEqual([s.periods, s.ans.signs, s.path, s.notes], [['2026-01-02'], [], '', []]) })
 test('csv neutralises formulas', () => assert.equal(L.csv([['=1+1', 'a,"b"']]), `'=1+1,"a,""b"""`))
+test('empty notes are dropped, so no Remove shows for nothing', () => {
+  const n = L.clean({ notes: [{ d: '2026-12-01', s: [], t: '' }, { d: '2026-12-02', s: [], t: '   ' }, { d: '2026-12-03', s: ['Acne'], t: '' }, { d: '2026-12-04', s: [], t: 'Tired after work' }] }).notes
+  assert.deepEqual(n.map(x => x.d), ['2026-12-03', '2026-12-04'])
+})
