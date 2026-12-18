@@ -254,7 +254,9 @@ const TABS = { home: ['Home', 'M3 11l9-8 9 8v10h-6v-6H9v6H3z'], track: ['Track',
 const UNDER = { check: 'home', visit: 'home' }
 let shown = ''
 // The carousel plays on every opening, except the report, a tapped reminder, and the trip back from Google.
-let opening = !/^\/admin\/?$/.test(location.pathname) && new URLSearchParams(location.search).get('open') !== 'remind' && !sessionStorage.getItem('signing-in')
+// A return from Google carries a code (or an error) in the address, even if this tab's note was lost.
+const query = new URLSearchParams(location.search), fromGoogle = query.has('code') || query.has('error') || /[#&](access_token|error)=/.test(location.hash)
+let opening = !/^\/admin\/?$/.test(location.pathname) && query.get('open') !== 'remind' && !sessionStorage.getItem('signing-in') && !fromGoogle
 sessionStorage.removeItem('signing-in')
 function draw(reset) {
   if (opening) return

@@ -27,6 +27,9 @@ try {
   // When the last banner's time is up, the login page opens by itself.
   await p.getByText('Health is a state of complete').waitFor({ timeout: 4500 }); assert.ok(Date.now() - t0 >= 11500, 'the last banner also stays 3 seconds')
   await p.reload(); await p.waitForFunction(() => document.querySelector('.dot[aria-current]')); assert.equal(await now(), 0, 'a refresh starts from the first banner')
+  // Coming back from Google never replays the carousel, even in a fresh tab.
+  const fresh = await ctx.newPage(); await fresh.goto(url + '?code=test-return'); await fresh.getByText('Health is a state of complete').waitFor()
+  assert.equal(await fresh.locator('.intro').count(), 0, 'no carousel after the Google return'); await fresh.close()
   // Skip from the first banner goes straight to the login page and its options.
   await begin(); await p.getByText('Health is a state of complete').waitFor(); await shot('1-login')
   for (const [t, h] of [['Sign Up', 'Sign Up'], ['Already a User', 'Log in'], ['Forgot your Username?', 'Forgot your Username?'], ['Forgot your password?', 'Forgot your password?']]) {
