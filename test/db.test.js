@@ -61,11 +61,14 @@ test('a shared phone stops alerting the previous user', async () => {
   await as(B, `select save_push('https://fcm.googleapis.com/fcm/send/1','k','a')`)
   assert.deepEqual((await db.query('select user_id from push_subs')).rows, [{ user_id: B }])
 })
-test('dropped after 14 days', async () => {
-  await db.exec(`update visits set last_seen_at = now() - interval '15 days'`)
-  const m = (await as(O, 'select admin_report() r'))[0].r.members
-  assert.equal(m.find(x => x.name === 'Asha').status, 'Dropped user')
-  assert.equal(m.find(x => x.name === 'Bela').status, 'Active')
+test('dropped after 30 days without opening the app, not before', async () => {
+  const status = async () => Object.fromEntries((await as(O, 'select admin_report() r'))[0].r.members.map(x => [x.name, x.status]))
+  await db.exec(`update visits set last_seen_at = now() - interval '29 days'`)
+  assert.equal((await status()).Asha, 'Active', '29 days is still active')
+  await db.exec(`update visits set last_seen_at = now() - interval '31 days'`)
+  const s = await status()
+  assert.equal(s.Asha, 'Dropped user')
+  assert.equal(s.Bela, 'Active')
 })
 test('deleting erases everything but numbered visits', async () => {
   await as(A, 'select delete_account()')
