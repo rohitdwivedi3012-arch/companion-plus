@@ -168,7 +168,7 @@ button:disabled,textarea:disabled{opacity:.5;cursor:not-allowed;transform:none!i
 .ticket{text-align:left;width:min(100%,440px);border-radius:16px}.ticket dt{color:var(--soft);font-weight:400}.ticket dd{font-weight:700}
 .row.center{justify-content:center}
 .nowrap{white-space:nowrap}.appt .row{margin:6px 0 0;gap:4px 18px}.changing{margin:16px 0 0;background:var(--t-sun)}.changing .txt{display:inline}
-.cal-btn{display:inline-flex;align-items:center;gap:8px}.cal-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cal-btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}a.txt{display:inline-block}.cal-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .found .row{margin:10px 0}
 @media(min-width:960px){.docs{grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);align-items:start}.docs .side{position:sticky;top:0}}
 

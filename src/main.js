@@ -114,6 +114,8 @@ function calendar() {
 <div class="cal-grid">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<i aria-hidden="true">${d[0]}</i>`).join('')}${'<span aria-hidden="true"></span>'.repeat(lead)}${days}</div>
 ${has ? `<p class="logged" role="status">${BADGE_TICK}${m === thisMonth() ? `Your current month cycle is logged (${L.monthName(m)}).` : `Your ${L.monthName(m)} cycle is logged.`}</p>` : `<p class="s cal-hint">${m === thisMonth() ? 'Tap the day your period started this month.' : `Tap the day your period started in ${L.monthName(m)}.`}</p>`}</div>`
 }
+// Opens Google Calendar in a new tab with the appointment filled in; the user taps Save there.
+const gcalLink = (a, d, label, c) => `<a class="${c}" href="${esc(L.gcal(a, d, Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'))}" target="_blank" rel="noopener noreferrer">${label}<span class="vh"> (opens in a new tab)</span></a>`
 const CAL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>'
 const BADGE_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'
 // P2-3 and P2-4: this month and the 3 before, then the average gap and what it means.
@@ -269,11 +271,11 @@ ${asked ? '' : `<div class="chips starts">${C.CHAT_STARTS.map(t => `<button data
     if (U.booked) {
       const a = S.appts.find(x => x.id === U.booked), d = a && C.DOCTORS[a.doc]
       if (d) return `<section class="hero full center found">${BIGTICK}<h1>${U.changed ? 'Appointment changed' : 'Appointment confirmed'}</h1><div class="card ticket"><dl>${[['Doctor', `${d.name}, ${d.spec}`], ['Date', longDate(a.d)], ['Time', L.clock(a.t)], ['Clinic', d.place], ['Fee', `₹${d.fee}, paid at the clinic`], ['Booking reference', a.id]].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
-<p class="s">This is a sample booking in a prototype. No doctor has been told about it.</p><div class="row center">${btn('ics', `${CAL_ICON}Add to my calendar`, 'alt cal-btn', a.id)}</div><div class="row center">${btn('booked', 'Done', 'go')}${btn('tab', 'Prepare questions for it', 'alt', 'visit')}</div></section>`
+<p class="s">This is a sample booking in a prototype. No doctor has been told about it.</p><div class="row center">${gcalLink(a, d, `${CAL_ICON}Add to Google Calendar`, 'alt cal-btn')}</div><div class="row center">${btn('booked', 'Done', 'go')}${btn('tab', 'Prepare questions for it', 'alt', 'visit')}</div></section>`
     }
     const { soon, past } = appts()
-    const intro = card(`${media(SCENE.visit, 'sky banner')}<p class="note"><b>Sample doctors.</b> This is a prototype: booking here doesn’t contact anyone.</p>`)
-    const mine = card(`<h2>Your appointments</h2>${soon.length ? soon.map(a => { const d = C.DOCTORS[a.doc]; return `<div class="li appt"><div><b>${d.name}</b> · ${d.spec}<div class="s">${longDate(a.d)}, ${L.clock(a.t)} · <span class="nowrap">Ref ${a.id}</span></div><div class="row">${btn('change', 'Change', 'txt', a.id)}${btn('ics', 'Add to calendar', 'txt', a.id)}${btn('unbook', 'Cancel', 'txt', a.id)}</div></div></div>` }).join('') : '<p class="s">None booked yet. Open a doctor to book.</p>'}
+    const intro = card(`${media(SCENE.visit, 'sky banner')}<p class="note"><b>Let us help you connect with our registered doctors.</b></p>`)
+    const mine = card(`<h2>Your appointments</h2>${soon.length ? soon.map(a => { const d = C.DOCTORS[a.doc]; return `<div class="li appt"><div><b>${d.name}</b> · ${d.spec}<div class="s">${longDate(a.d)}, ${L.clock(a.t)} · <span class="nowrap">Ref ${a.id}</span></div><div class="row">${btn('change', 'Change', 'txt', a.id)}${gcalLink(a, d, 'Add to Google Calendar', 'txt')}${btn('unbook', 'Cancel', 'txt', a.id)}</div></div></div>` }).join('') : '<p class="s">None booked yet. Open a doctor to book.</p>'}
 ${past.length ? `<details><summary>Past appointments (${past.length})</summary><div>${past.map(a => { const d = C.DOCTORS[a.doc]; return `<div class="li"><div><b>${d.name}</b> · ${d.spec}<div class="s">${longDate(a.d)}, ${L.clock(a.t)} · ${d.place}</div></div></div>` }).join('')}</div></details>` : ''}`)
     // With something booked, phones show the appointments before the doctor list.
     return `${page('Book an appointment', 'Choose a doctor, then pick a date and a time.')}<div class="sec docs"><div class="side">${soon.length ? mine + intro : intro + mine}</div>
@@ -675,15 +677,6 @@ const A = {
     document.querySelector('.doc[open]')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   },
   keep() { U.pick = {}; draw() },
-  // Saves a calendar file the phone or computer opens in its calendar app. Nothing is sent anywhere.
-  ics(v) {
-    const a = S.appts.find(x => x.id === v), d = a && C.DOCTORS[a.doc]
-    if (!d) return
-    const url = URL.createObjectURL(new Blob([L.ics(a, d)], { type: 'text/calendar' })), l = document.createElement('a')
-    l.href = url; l.download = `appointment-${a.id}.ics`; document.body.append(l); l.click(); l.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 10e3)
-    toast('Calendar file saved. Open it to add the appointment to your calendar.')
-  },
   // From the cycle page: the booking page, showing the doctors for periods and hormones.
   bookFor() { A.tab('doctors'); U.docFilter = 'cycle'; draw(true) },
   docAll() { U.docFilter = ''; draw() },

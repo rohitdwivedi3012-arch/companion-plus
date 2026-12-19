@@ -76,19 +76,20 @@ export function splitAppts(appts, now = new Date()) {
   const past = appts.filter(a => key(a) <= at).sort((a, b) => key(b).localeCompare(key(a)))
   return { soon, past }
 }
-// A calendar file (.ics) for one appointment, in the phone's local time, 30 minutes long,
-// with an alert an hour before. Works in Google, Apple and Outlook calendars.
-export function ics(a, doc, now = new Date()) {
-  const txt = s => String(s).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n')
-  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
+// A Google Calendar link that opens a new event, filled in, for the user to save. Times are the
+// appointment's local times, 30 minutes long, in the phone's time zone.
+export function gcal(a, doc, tz = 'Asia/Kolkata') {
   const [y, mo, dd] = a.d.split('-').map(Number), [h, m] = a.t.split(':').map(Number)
   const local = x => `${iso(x).replace(/-/g, '')}T${pad(x.getHours())}${pad(x.getMinutes())}00`
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Companion+//Appointments//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
-    `UID:${a.id}@companionplus`, `DTSTAMP:${stamp}`, `DTSTART:${local(new Date(y, mo - 1, dd, h, m))}`, `DTEND:${local(new Date(y, mo - 1, dd, h, m + 30))}`,
-    `SUMMARY:${txt(`Appointment with ${doc.name} (${doc.spec})`)}`, `LOCATION:${txt(doc.place)}`,
-    `DESCRIPTION:${txt(`Booking reference ${a.id}. Fee ₹${doc.fee}, paid at the clinic. A sample booking made in the Companion+ prototype.`)}`,
-    'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT1H', `DESCRIPTION:${txt(`Appointment with ${doc.name} in 1 hour`)}`, 'END:VALARM',
-    'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n'
+  const q = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `Appointment with ${doc.name} (${doc.spec})`,
+    dates: `${local(new Date(y, mo - 1, dd, h, m))}/${local(new Date(y, mo - 1, dd, h, m + 30))}`,
+    ctz: tz,
+    location: doc.place,
+    details: `Booking reference ${a.id}. Fee ₹${doc.fee}, paid at the clinic. A sample booking made in the Companion+ prototype.`,
+  })
+  return 'https://calendar.google.com/calendar/render?' + q
 }
 const isDayStr = d => /^\d{4}-\d\d-\d\d$/.test(d)
 export const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
