@@ -5,13 +5,14 @@ import * as L from '../src/logic.js'
 import * as C from '../src/content.js'
 import { validMessages, SYSTEM, OFF_TOPIC, DAILY, MAX_TURNS } from '../supabase/functions/_shared/chat.js'
 import { database } from './pg.js'
+const no = (p, m) => assert.rejects(p, m)
 
 const today = L.today()
 
-test('US1: home offers exactly the four options', async () => {
+test('US1, P5, P6: home offers the four options, then prescriptions and rewards', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
   const hub = src.match(/const HUB = \[([\s\S]*?)\n\]/)[1]
-  assert.deepEqual([...hub.matchAll(/\['(\w+)', '([^']+)'/g)].map(m => m[2]), ['Track your mood', 'Track your cycle', 'Want to discuss something', 'Book an appointment'])
+  assert.deepEqual([...hub.matchAll(/\['(\w+)', '([^']+)'/g)].map(m => m[2]), ['Track your mood', 'Track your cycle', 'Want to discuss something', 'Book an appointment', 'Your prescriptions', 'Rewards'])
 })
 test('US2: three moods, each with a face and the message from the stories', () => {
   assert.deepEqual(L.MOODS.map(k => C.MOOD[k].label), ['Good', 'Not sure', 'Bad'])
@@ -133,4 +134,92 @@ test('P4-3: changing ignores the appointment being changed when checking for cla
   const mine = [{ id: 'CP-1', d: '2026-12-21', t: '10:00' }]
   assert.match(L.slotProblem(doc, '2026-12-21', '10:00', mine, now), /already/)
   assert.equal(L.slotProblem(doc, '2026-12-21', '10:00', mine.filter(a => a.id !== 'CP-1'), now), '')
+})
+
+// ---------- Phase 5: rewards ----------
+test('P5: the activities that earn coins this month', () => {
+  const now = new Date(2026, 11, 19, 10), S = p => ({ periods: p, appts: [] })
+  assert.deepEqual(L.rewardKinds(S(['2026-12-02']), now), ['period'])
+  assert.deepEqual(L.rewardKinds(S(['2026-09-05', '2026-10-03', '2026-11-01']), now), ['three'])
+  assert.deepEqual(L.rewardKinds(S(['2026-10-03', '2026-11-01', '2026-12-02']), now), ['period'], 'September is missing')
+  assert.deepEqual(L.rewardKinds(S(['2026-12-25']), now), [], 'a date that hasn’t come yet doesn’t count')
+  assert.deepEqual(L.rewardKinds({ periods: [], appts: [{ made: '2026-12-01' }, { made: '2026-11-30' }] }, now), ['appt'])
+  assert.deepEqual(L.rewardKinds({ periods: [], appts: [{ made: '2026-11-30' }] }, now), [])
+})
+test('P5: the database gives 10 coins once a month, checks the activity, and sells gifts for 50', async () => {
+  const { db, as } = await database(), A = '00000000-0000-0000-0000-0000000000d1', B = '00000000-0000-0000-0000-0000000000d2'
+  await db.exec(`insert into auth.users values ('${A}','a@x.in',now()),('${B}','b@x.in',now())`)
+  await db.exec(`insert into profiles (id, name, adult_ok, consent_version) values ('${A}','a',true,2),('${B}','b',true,2)`)
+  const ist = new Date(Date.now() + 5.5 * 36e5), mon = k => { const x = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() - k, 3)); return x.toISOString().slice(0, 10) }
+  const claim = (u, w) => as(u, 'select claim_reward($1) r', [w]).then(r => r[0].r)
+  const coins = u => as(u, 'select rewards() r').then(r => r[0].r.coins)
+  // Nothing logged: no coins, whatever the page asks.
+  await as(A, `insert into entries (data) values ('{"periods":[],"appts":[]}')`)
+  assert.equal((await claim(A, 'period')).awarded, false)
+  await no(claim(A, 'everything'), /unknown reward/)
+  // This month's period: 10 coins, once.
+  await as(A, `update entries set data = $1`, [{ periods: [mon(0)], appts: [] }])
+  assert.deepEqual(await claim(A, 'period'), { awarded: true, coins: 10 })
+  assert.deepEqual(await claim(A, 'period'), { awarded: false, coins: 10 })
+  // The 3 months before, and a booking made this month.
+  await as(A, `update entries set data = $1`, [{ periods: [mon(3), mon(2), mon(1), mon(0)], appts: [{ id: 'CP-1', doc: 0, d: mon(0), t: '10:00', made: ist.toISOString().slice(0, 10) }] }])
+  assert.equal((await claim(A, 'three')).coins, 20); assert.equal((await claim(A, 'appt')).coins, 30)
+  assert.deepEqual((await as(A, 'select rewards() r'))[0].r.earned, ['appt', 'period', 'three'])
+  // Not enough coins: no gift. Broken entries don't break the check.
+  const order = (u, g = 'mug', size = null, pin = '400053') => as(u, 'select redeem($1,$2,$3,$4,$5,$6,$7) r', [g, size, 'Asha', '12B', 'Andheri West', 'Mumbai', pin]).then(r => r[0].r)
+  assert.deepEqual(await order(A), { error: 'coins' })
+  await as(B, `insert into entries (data) values ('{"periods":"oops","appts":[1,"x",null]}')`)
+  assert.equal((await claim(B, 'period')).awarded, false); assert.equal((await claim(B, 'appt')).awarded, false)
+  // Coins can't be given by hand: the tables are closed to users.
+  await no(as(A, `insert into private.reward_claims values ('${A}','period','2020-01')`), /permission/)
+  await no(as(A, `insert into gift_orders (ref, user_id, item, name, flat, locality, district, pin, coins) values ('x','${A}','mug','a','b','c','d','400053',-500)`), /permission/)
+  await no(as(A, `update gift_items set stock = 99`), /permission/)
+  // With 50 coins: a gift in stock, the right size for clothes, a real PIN code. Then the coins are spent.
+  await db.exec(`insert into private.reward_claims values ('${A}','period','2020-01'),('${A}','period','2020-02')`)
+  assert.equal(await coins(A), 50)
+  assert.deepEqual(await order(A, 'watch'), { error: 'unavailable' })
+  assert.deepEqual(await order(A, 'apparel'), { error: 'size' })
+  assert.deepEqual(await order(A, 'mug', null, '012345'), { error: 'pin' })
+  const r = await order(A, 'apparel', 'M')
+  assert.match(r.ref, /^GF-[0-9A-F]{6}$/); assert.equal(r.coins, 0)
+  assert.deepEqual(await order(A), { error: 'coins' })
+  assert.equal((await db.query(`select stock from gift_items where id = 'apparel'`)).rows[0].stock, 24)
+  // Each user sees only her own orders; nobody signed out sees anything.
+  assert.equal((await as(A, 'select * from gift_orders')).length, 1)
+  assert.equal((await as(B, 'select * from gift_orders')).length, 0)
+  await no(as(null, 'select * from gift_orders', [], 'anon'), /permission/)
+  await no(as(null, 'select rewards()', [], 'anon'), /permission/)
+  // Deleting the account deletes her orders and coins.
+  await db.exec(`delete from auth.users where id = '${A}'`)
+  assert.equal((await db.query('select count(*)::int n from gift_orders')).rows[0].n, 0)
+  assert.equal((await db.query('select count(*)::int n from private.reward_claims')).rows[0].n, 0)
+})
+
+// ---------- Phase 6: prescriptions ----------
+test('P6: a file is judged by its first bytes, and only JPG, PNG and PDF pass', () => {
+  assert.equal(L.fileKind([0xff, 0xd8, 0xff, 0xe0]), 'jpg')
+  assert.equal(L.fileKind([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), 'png')
+  assert.equal(L.fileKind([...Buffer.from('%PDF-1.7')]), 'pdf')
+  for (const bad of [[...Buffer.from('<svg>')], [...Buffer.from('GIF89a')], [0x4d, 0x5a], [...Buffer.from('%PD')], []]) assert.equal(L.fileKind(bad), '')
+  assert.equal(L.fileSize(2048), '2 KB'); assert.equal(L.fileSize(3.5 * 1024 * 1024), '3.5 MB')
+})
+test('P6: the prescription store never talks to the network', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../src/files.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(src, /fetch|XMLHttpRequest|supabase|sb\.|api\./)
+  assert.match(src, /indexedDB/)
+})
+
+// ---------- Phase 7: medicines ----------
+test('P7: medicines due, late and taken today', () => {
+  const now = new Date(2026, 11, 19, 21, 30), d = '2026-12-19'
+  const rems = [{ id: 'a', label: 'Metformin', at: '21:00:00', days: [6], active: true }, { id: 'b', label: 'Inositol', at: '22:00', days: [6], active: true }, { id: 'c', label: 'Paused', at: '08:00', days: [6], active: false }]
+  let m = L.medsDue(rems, {}, {}, now)
+  assert.deepEqual(m.late.map(r => r.id), ['a']); assert.equal(m.any, false); assert.equal(m.due, 2)
+  m = L.medsDue(rems, { [d]: ['a'] }, {}, now); assert.deepEqual(m.late, []); assert.equal(m.any, true)
+  assert.equal(L.medsDue([], {}, { [d]: [{ n: 'Iron', t: '08:00' }] }, now).any, true)
+})
+test('P7: the medicine log keeps 60 days of clean entries', () => {
+  const t = L.today(), old = '2020-01-01'
+  const b = L.clean({ meds: { [t]: [{ n: '  Metformin ', t: '08:30' }, { n: '', t: '09:00' }, { n: 'X', t: '9am' }, null], [old]: [{ n: 'Old', t: '08:00' }], bad: [{ n: 'Y', t: '08:00' }] } })
+  assert.deepEqual(b.meds, { [t]: [{ n: 'Metformin', t: '08:30' }] })
 })

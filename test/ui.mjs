@@ -2,7 +2,10 @@
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
-const out = process.argv[2], srv = await preview({ build: { outDir: 'dist-demo' }, preview: { port: 4199 } })
+import { readFileSync } from 'node:fs'
+// The preview sends the same security headers as Vercel, so a blocked image or script fails here first.
+const headers = Object.fromEntries(JSON.parse(readFileSync('vercel.json', 'utf8')).headers[0].headers.map(h => [h.key, h.value]))
+const out = process.argv[2], srv = await preview({ build: { outDir: 'dist-demo' }, preview: { port: 4199, headers } })
 const url = 'http://localhost:4199/', b = await chromium.launch({ channel: 'msedge' })
 const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1.5 }), p = await ctx.newPage(), errors = []
 p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()))
@@ -10,6 +13,9 @@ const tap = t => p.getByRole('button', { name: t, exact: true }).first().click()
 const cycle = async () => { await tap('Home'); await p.locator('.tile[data-v=cycle]').click(); await p.locator('#cycle').waitFor() }
 const open = async v => { await cycle(); await p.locator(`.rail [data-v=${v}]`).first().click() }
 const begin = () => tap('Skip')
+// Logging a period or booking can win coins; the prize is tested on its own, so elsewhere it's closed.
+const party = p.locator('.party'), closeParty = () => party.getByRole('button', { name: 'Close' }).click()
+await p.addLocatorHandler(party, closeParty)
 const shot = async n => {
   const w = await p.evaluate(() => { const m = document.querySelector('#main'); return m.scrollWidth - m.clientWidth })
   assert.ok(w <= 0, `${n} is ${w}px too wide`)
@@ -70,16 +76,16 @@ try {
   assert.equal(await p.locator('.back').count(), 0, 'Home has no back link')
   assert.deepEqual(await p.$$eval('.helpline a', a => a.map(x => x.getAttribute('href'))), ['tel:14416', 'tel:18008914416']); assert.ok(await p.locator('.helpline .flag').isVisible())
   await p.locator('.helpline').scrollIntoViewIfNeeded(); await shot('9c-helpline')
-  await cycle(); await p.waitForTimeout(300); assert.match(await p.textContent('#main'), /Medicines today/)
+  await cycle(); await p.waitForTimeout(300); assert.match(await p.textContent('#main'), /Medicines taken today[\s\S]*From your reminders/)
   await p.locator('[data-a=openTip]').click(); await p.locator('.tip').waitFor(); await tap('Done'); await p.locator('#cycle').waitFor()
   await p.goto(url + '?open=remind'); await tap('Back'); await p.locator('.hub').waitFor()
   // ---------- Phase 1 after login ----------
   const moods = () => p.evaluate(() => JSON.parse(sessionStorage.getItem('demo-entries')).data.moods)
   const iso = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-')
   const next = wd => { const t = new Date(); t.setDate(t.getDate() + ((wd - t.getDay() + 7) % 7 || 7)); return iso(t) }
-  // US1: four options with icons.
-  assert.deepEqual(await p.$$eval('.tile b', b => b.map(x => x.textContent)), ['Track your mood', 'Track your cycle', 'Want to discuss something', 'Book an appointment'])
-  assert.equal(await p.locator('.tile .disc svg').count(), 4); await shot('20-hub')
+  // US1: four options with icons, then prescriptions and rewards (Phases 5 and 6).
+  assert.deepEqual(await p.$$eval('.tile b', b => b.map(x => x.textContent)), ['Track your mood', 'Track your cycle', 'Want to discuss something', 'Book an appointment', 'Your prescriptions', 'Rewards'])
+  assert.equal(await p.locator('.tile .disc svg').count(), 6); await shot('20-hub')
   // US2: three round faces; nothing saved, and no month, without a yes.
   await p.locator('.tile[data-v=mood]').click(); await p.getByRole('heading', { name: 'How are you feeling?' }).waitFor()
   assert.deepEqual(await p.$$eval('.face-btn', b => b.map(x => x.textContent.trim())), ['😊Good', '🤔Not sure', '😢Bad'])
@@ -185,6 +191,88 @@ try {
   await setPeriods([inMonth(3, 1), inMonth(2, 1), inMonth(1, 1), inMonth(0, 1)]); await p.locator('.fine').waitFor(); assert.equal(await p.locator('.expert').count(), 0)
   // Late: 50 days since the last period, with the usual 35, is 15 days late.
   await setPeriods([ago(80), ago(50)]); await p.locator('.expert[role=alert]').getByText('Your period is 15 days later than usual.').waitFor(); await shot('32-late')
+  // ---------- Phase 5: rewards ----------
+  const store = (k, v) => p.evaluate(([k, v]) => sessionStorage.setItem('demo-' + k, JSON.stringify(v)), [k, v])
+  await store('claims', []); await setPeriods([]); await p.removeLocatorHandler(party)
+  // P5-1: logging this month's period: balloons, flairs, a flipping coin and the message.
+  await p.locator('.cday.today').click()
+  await party.getByRole('heading', { name: 'Congratulations, you have received a prize!' }).waitFor()
+  assert.match(await party.textContent(), /10 coins for logging this month’s period\. You now have 10 coins\./)
+  assert.ok(await party.locator('.balloon').count() >= 5 && await party.locator('.flair').count() >= 30 && await party.locator('.flip .coin-svg').count() === 1)
+  await p.waitForTimeout(2200); await p.screenshot({ path: `${out}/40-prize.png` })
+  await party.getByRole('button', { name: 'See my rewards' }).click(); await p.getByRole('heading', { name: 'Rewards' }).waitFor()
+  assert.equal(await p.textContent('#coins'), '10'); await p.locator('.earn.got', { hasText: 'Log this month’s period' }).waitFor()
+  // P5-4: once a month only. Another date this month gives nothing.
+  await cycle(); await p.locator('.cday:not(:disabled):not(.today)').first().click(); await p.waitForTimeout(1500); assert.equal(await party.count(), 0, 'no second prize this month')
+  // P5-3: booking a doctor gives the prize too.
+  await tap('Home'); await p.locator('.tile[data-v=doctors]').click(); const kee = p.locator('details.doc', { hasText: 'Dr Keerthi' })
+  await kee.locator('summary').click(); const tues = new Date(td); do tues.setDate(tues.getDate() + 1); while (![1, 2, 3, 4, 5].includes(tues.getDay()))
+  await kee.locator('input[type=date]').fill(iso(tues)); await kee.getByRole('button', { name: '11:00 am' }).click(); await kee.getByRole('button', { name: 'Book appointment' }).click()
+  await party.getByText('10 coins for booking an appointment. You now have 20 coins.').waitFor(); await closeParty()
+  await p.addLocatorHandler(party, closeParty); await tap('Done')
+  // P5-5: the gifts, with Available and Unavailable tags. Choosing needs 50 coins.
+  await tap('Home'); await p.locator('.tile[data-v=rewards]', { hasText: '20 coins' }).click(); await p.locator('.gift').first().waitFor()
+  assert.deepEqual(await p.$$eval('.gift b', b => b.map(x => x.textContent)), ['Coffee mug', 'Wrist watch', 'Chocolate hamper', 'Cotton T-shirt'])
+  assert.deepEqual(await p.$$eval('.gift .tag', t => t.map(x => x.textContent)), ['Available', 'Unavailable', 'Available', 'Available'])
+  assert.equal(await p.locator('.gift button:not(:disabled)').count(), 0, 'not enough coins yet'); await shot('41-rewards')
+  await store('claims', [{ kind: 'period', month: '2020-01' }, { kind: 'period', month: '2020-02' }, { kind: 'period', month: '2020-03' }, { kind: 'period', month: '2026-12' }, { kind: 'appt', month: '2026-12' }])
+  await p.goto(url); await begin(); await p.locator('.tile[data-v=rewards]', { hasText: '50 coins · Choose a gift' }).click()
+  await p.locator('.gift', { hasText: 'Cotton T-shirt' }).getByRole('button', { name: 'Choose' }).click(); await p.getByRole('heading', { name: 'Where should we send it?' }).waitFor()
+  // The address form: every box is needed, sizes for clothes, and a real PIN code.
+  await tap('Place order · 50 coins')
+  for (const m of ['Choose a size.', 'Add the name to send it to.', 'Add the flat or house number.', 'Add the locality.', 'Add the district.', 'A PIN code has 6 digits and doesn’t start with 0.']) await p.getByText(m).waitFor()
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'o-name')
+  await p.getByRole('button', { name: 'M', exact: true }).click()
+  await p.fill('#o-name', 'Asha Rao'); await p.fill('#o-flat', 'Flat 12B, Sea View'); await p.fill('#o-loc', 'Andheri West'); await p.fill('#o-dist', 'Mumbai Suburban'); await p.fill('#o-pin', '040005')
+  await tap('Place order · 50 coins'); await p.getByText('A PIN code has 6 digits').waitFor(); await p.fill('#o-pin', '400053'); await shot('42-address')
+  await tap('Place order · 50 coins'); await p.getByRole('heading', { name: 'Order placed' }).waitFor()
+  assert.match(await p.textContent('.ticket'), /Cotton T-shirt, size M[\s\S]*Asha Rao, Flat 12B, Sea View, Andheri West, Mumbai Suburban 400053[\s\S]*GF-\w{6}[\s\S]*Coins left0/); await shot('43-ordered')
+  await tap('Done'); assert.equal(await p.textContent('#coins'), '0'); await p.locator('.card', { hasText: 'Your orders' }).getByText('Cotton T-shirt, size M').waitFor()
+
+  // ---------- Phase 6: the next appointment on Home, and prescriptions on this device ----------
+  const tmr = new Date(td); tmr.setDate(tmr.getDate() + 1)
+  await p.evaluate(d => { const e = JSON.parse(sessionStorage.getItem('demo-entries')); e.data.appts = [{ id: 'CP-NEXT01', doc: 0, d, t: '10:00', made: d }]; e.rev++; sessionStorage.setItem('demo-entries', JSON.stringify(e)) }, iso(tmr))
+  await p.goto(url); await begin(); await p.locator('.hub').waitFor()
+  const follow = p.locator('details.follow'); assert.match(await follow.locator('summary').textContent(), /Your appointment tomorrow.*Dr Sarin · 10:00 am/)
+  await follow.locator('summary').click(); assert.match(await follow.locator('.facts').textContent(), /DoctorDr Sarin, Gynaecologist.*Time10:00 am.*Booking referenceCP-NEXT01/); await shot('44-home-reminder')
+  // P6-1 to P6-3: attach a photo and a PDF; they stay in this browser and nothing is sent anywhere.
+  const sent = []; p.on('request', r => !/^(blob:|data:|http:\/\/localhost:4199\/)/.test(r.url()) && sent.push(r.url()))
+  await p.locator('.tile[data-v=rx]').click(); await p.getByText('Only on this phone.').waitFor(); await p.getByText('None saved yet.').waitFor()
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP4z8DwHwyBNAMDA0MDAwBb7Af5V7eLKQAAAABJRU5ErkJggg==', 'base64')
+  await p.setInputFiles('#rxf', { name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not really a picture') }); await p.getByText('Only JPG, PNG and PDF files can be added.').waitFor()
+  await tap('Save on this phone'); await p.getByText('Choose a file first.').waitFor()
+  await p.setInputFiles('#rxf', { name: 'sarin-followup.png', mimeType: 'image/png', buffer: png }); await p.locator('.picked', { hasText: 'sarin-followup.png' }).waitFor()
+  await p.fill('#rxd', 'Dr Sarin'); await tap('Save on this phone'); await p.getByText('Saved on this phone only.').waitFor()
+  await p.setInputFiles('#rxf', { name: 'blood-test.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF') })
+  await tap('Save on this phone'); await p.locator('.rxf').nth(1).waitFor()
+  assert.deepEqual(await p.$$eval('.rxf b', b => b.map(x => x.textContent)), ['blood-test.pdf', 'sarin-followup.png'], 'newest first')
+  assert.match(await p.locator('.rxf', { hasText: 'sarin-followup.png' }).textContent(), /Dr Sarin · Visit on/)
+  assert.ok(await p.locator('.rxf img.thumb').evaluate(i => i.complete && i.naturalWidth === 2), 'the thumbnail shows under the security headers'); await shot('45-prescriptions')
+  // P6-2: open and view them.
+  await p.locator('.rxf', { hasText: 'sarin-followup.png' }).getByRole('button', { name: 'View' }).click(); await p.locator('.viewer img').waitFor()
+  assert.ok(await p.locator('.viewer img').evaluate(i => i.naturalWidth === 2)); await shot('46-viewer'); await p.keyboard.press('Escape'); assert.equal(await p.locator('.viewer').count(), 0)
+  const [pdf] = await Promise.all([p.waitForEvent('popup'), p.locator('.rxf', { hasText: 'blood-test.pdf' }).getByRole('button', { name: 'Open PDF' }).click()])
+  assert.match(pdf.url(), /^blob:http:\/\/localhost:4199\//); await pdf.close()
+  // Kept after a reload, and Remove can be undone.
+  await p.reload(); await begin(); await p.locator('.tile[data-v=rx]', { hasText: '2 prescriptions on this phone' }).click()
+  await p.locator('.rxf', { hasText: 'blood-test.pdf' }).getByRole('button', { name: 'Remove' }).click(); await p.getByText('Removed.').waitFor(); assert.equal(await p.locator('.rxf').count(), 1)
+  await tap('Undo'); await p.locator('.rxf', { hasText: 'blood-test.pdf' }).waitFor()
+  assert.equal(await p.evaluate(() => JSON.stringify(sessionStorage).includes('blood-test')), false, 'the files aren’t in the saved entries')
+  assert.deepEqual(sent, [], 'nothing was sent anywhere')
+
+  // ---------- Phase 7: medicines taken today, on the cycle page ----------
+  // Nothing taken yet today, with a reminder due today: the reminder message shows.
+  await p.evaluate(() => { const e = JSON.parse(sessionStorage.getItem('demo-entries')); e.data.taken = {}; e.data.meds = {}; e.rev++; sessionStorage.setItem('demo-entries', JSON.stringify(e)) })
+  await p.goto(url); await begin(); await cycle(); const meds = p.locator('.card.meds')
+  await meds.getByText('You haven’t taken your medicines today.').waitFor()
+  await meds.getByRole('button', { name: 'Add medicine' }).click(); await p.getByText('Write the medicine’s name first.').waitFor()
+  await p.fill('#medN', 'Inositol'); await p.fill('#medT', '00:05'); await meds.getByRole('button', { name: 'Add medicine' }).click()
+  await meds.getByText('Taken at 12:05 am').waitFor(); assert.doesNotMatch(await meds.textContent(), /haven’t taken your medicines today|No medicines logged today/)
+  await meds.scrollIntoViewIfNeeded(); await shot('47-medicines')
+  await p.reload(); await begin(); await cycle(); await p.locator('.card.meds').getByText('Inositol').waitFor()
+  await p.locator('.card.meds [data-a=unmed]').click(); await p.getByText('Removed.').waitFor(); await p.locator('.card.meds .expert').waitFor()
+  await p.setViewportSize({ width: 1200, height: 800 }); await tap('Home'); await shot('48-hub-wide'); await p.setViewportSize({ width: 360, height: 740 })
+
   await p.goto(url + 'admin'); await p.getByText('Page not found').waitFor()
   await p.goto(url + 'admin?admin'); await p.getByText('Who is using Companion+').waitFor(); await shot('10-admin')
   await p.setViewportSize({ width: 1200, height: 800 }); await shot('11-admin-wide')
