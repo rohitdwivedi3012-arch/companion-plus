@@ -7,7 +7,7 @@ import scan from './photos/scan.webp'
 import pharmacy from './photos/pharmacy.webp'
 import { JOURNEY, plus } from './art.js'
 
-export const STAY = 3000 // how long each banner stays before the next one
+export const STAY = 2500 // how long each banner stays before the next one
 // Maps works out where "near me" is. The app never asks for or sees the location.
 const near = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q + ' near me')
 const BANNERS = [
