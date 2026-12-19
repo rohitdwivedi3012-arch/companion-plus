@@ -118,12 +118,15 @@ test('P4-1 and P4-4: upcoming soonest first, past latest first, earlier today co
   const { soon, past } = L.splitAppts([a('x', '2026-12-28', '10:00'), a('y', '2026-12-21', '11:00'), a('z', '2026-12-21', '16:00'), a('w', '2026-11-02', '10:00')], now)
   assert.deepEqual(soon.map(x => x.id), ['z', 'x']); assert.deepEqual(past.map(x => x.id), ['y', 'w'])
 })
-test('P4-2: the calendar file has the doctor, local time, 30 minutes and an alert an hour before', () => {
-  const f = L.ics({ id: 'CP-ABC123', d: '2026-12-21', t: '17:30' }, { name: 'Dr Sarin', spec: 'Gynaecologist', place: 'Andheri West, Mumbai', fee: 800 }, new Date(Date.UTC(2026, 11, 19, 9, 0)))
-  for (const line of ['BEGIN:VCALENDAR', 'UID:CP-ABC123@companionplus', 'DTSTAMP:20261219T090000Z', 'DTSTART:20261221T173000', 'DTEND:20261221T180000',
-    'SUMMARY:Appointment with Dr Sarin (Gynaecologist)', 'LOCATION:Andheri West\\, Mumbai', 'TRIGGER:-PT1H', 'END:VCALENDAR']) assert.ok(f.split('\r\n').includes(line), line)
-  assert.ok(f.endsWith('\r\n'))
-  assert.equal(L.ics({ id: 'x', d: '2026-12-21', t: '23:45' }, { name: 'D', spec: 'S', place: 'P', fee: 1 }).match(/DTEND:(\S+)/)[1], '20261222T001500', 'an end after midnight moves to the next day')
+test('P4-2: the Google Calendar link has the doctor, clinic, local times, 30 minutes and the time zone', () => {
+  const u = new URL(L.gcal({ id: 'CP-ABC123', d: '2026-12-21', t: '17:30' }, { name: 'Dr Sarin', spec: 'Gynaecologist', place: 'Andheri West, Mumbai', fee: 800 }, 'Asia/Kolkata'))
+  assert.equal(u.origin + u.pathname, 'https://calendar.google.com/calendar/render')
+  const q = Object.fromEntries(u.searchParams)
+  assert.equal(q.action, 'TEMPLATE'); assert.equal(q.text, 'Appointment with Dr Sarin (Gynaecologist)')
+  assert.equal(q.dates, '20261221T173000/20261221T180000'); assert.equal(q.ctz, 'Asia/Kolkata'); assert.equal(q.location, 'Andheri West, Mumbai')
+  assert.match(q.details, /CP-ABC123/)
+  const late = new URL(L.gcal({ id: 'x', d: '2026-12-31', t: '23:45' }, { name: 'D', spec: 'S', place: 'P', fee: 1 })).searchParams.get('dates')
+  assert.equal(late, '20261231T234500/20270101T001500', 'an end after midnight moves to the next day')
 })
 test('P4-3: changing ignores the appointment being changed when checking for clashes', () => {
   const doc = { name: 'Dr Sarin', days: [1, 2, 3, 4, 5, 6] }, now = new Date(2026, 11, 19, 9, 0)

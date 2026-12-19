@@ -2,7 +2,6 @@
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 const out = process.argv[2], srv = await preview({ build: { outDir: 'dist-demo' }, preview: { port: 4199 } })
 const url = 'http://localhost:4199/', b = await chromium.launch({ channel: 'msedge' })
 const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1.5 }), p = await ctx.newPage(), errors = []
@@ -113,7 +112,7 @@ try {
   assert.equal(await p.locator('.bubble.user').count(), 3, 'the chat stays while the page is open')
   // US6: eleven doctors in an accordion; checks, then a confirmation; cancel from the list.
   await tap('Home'); await p.locator('.tile[data-v=doctors]').click(); await p.getByRole('heading', { name: 'Book an appointment' }).waitFor()
-  assert.equal(await p.locator('details.doc').count(), 11); assert.equal(await p.locator('details.doc[open]').count(), 0); await p.getByText('Sample doctors.').waitFor()
+  assert.equal(await p.locator('details.doc').count(), 11); assert.equal(await p.locator('details.doc[open]').count(), 0); await p.getByText('Let us help you connect with our registered doctors.').waitFor()
   const sarin = p.locator('details.doc').first(); await sarin.locator('summary').click(); await sarin.locator('#bd-0').waitFor()
   await sarin.getByRole('button', { name: 'Book appointment' }).click(); await sarin.getByText('Pick a date first.').waitFor()
   await p.fill('#bd-0', next(0)); await sarin.getByRole('button', { name: '10:00 am' }).click(); await sarin.getByRole('button', { name: 'Book appointment' }).click()
@@ -121,10 +120,10 @@ try {
   await p.fill('#bd-0', next(1)); assert.equal(await sarin.getByRole('button', { name: '10:00 am' }).getAttribute('aria-pressed'), 'true', 'the time is kept')
   await sarin.getByRole('button', { name: 'Book appointment' }).click(); await p.getByRole('heading', { name: 'Appointment confirmed' }).waitFor()
   assert.match(await p.textContent('.ticket'), /Dr Sarin, Gynaecologist[\s\S]*Monday[\s\S]*10:00 am[\s\S]*CP-/); await shot('26-confirmed')
-  // P4-2: the confirmation saves a calendar file for this appointment.
-  const [file] = await Promise.all([p.waitForEvent('download'), tap('Add to my calendar')])
-  assert.match(file.suggestedFilename(), /^appointment-CP-\w+\.ics$/)
-  const cal = readFileSync(await file.path(), 'utf8'); assert.match(cal, /BEGIN:VEVENT[\s\S]*DTSTART:\d{8}T100000[\s\S]*SUMMARY:Appointment with Dr Sarin \(Gynaecologist\)[\s\S]*TRIGGER:-PT1H/)
+  // P4-2: the confirmation opens Google Calendar in a new tab with this appointment filled in.
+  const gl = p.getByRole('link', { name: /Add to Google Calendar/ }); assert.equal(await gl.getAttribute('target'), '_blank')
+  const gq = new URL(await gl.getAttribute('href')).searchParams
+  assert.equal(gq.get('action'), 'TEMPLATE'); assert.equal(gq.get('text'), 'Appointment with Dr Sarin (Gynaecologist)'); assert.match(gq.get('dates'), /^\d{8}T100000\/\d{8}T103000$/)
   await tap('Done'); await p.locator('.side').getByText('Dr Sarin').waitFor()
   // P4-5: with something booked, the appointments come before the doctor list.
   assert.equal(await p.locator('.side .card h2').first().textContent(), 'Your appointments'); await shot('29-booked-phone')
