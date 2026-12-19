@@ -68,6 +68,28 @@ export function slotProblem(doc, d, t, appts, now = new Date()) {
   if (appts.some(a => a.d === d && a.t === t)) return 'You already have an appointment at that time.'
   return ''
 }
+// Phase 4: upcoming appointments (soonest first) and past ones (latest first). One that started
+// earlier today counts as past.
+export function splitAppts(appts, now = new Date()) {
+  const at = `${iso(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}`, key = a => `${a.d} ${a.t}`
+  const soon = appts.filter(a => key(a) > at).sort((a, b) => key(a).localeCompare(key(b)))
+  const past = appts.filter(a => key(a) <= at).sort((a, b) => key(b).localeCompare(key(a)))
+  return { soon, past }
+}
+// A calendar file (.ics) for one appointment, in the phone's local time, 30 minutes long,
+// with an alert an hour before. Works in Google, Apple and Outlook calendars.
+export function ics(a, doc, now = new Date()) {
+  const txt = s => String(s).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n')
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')
+  const [y, mo, dd] = a.d.split('-').map(Number), [h, m] = a.t.split(':').map(Number)
+  const local = x => `${iso(x).replace(/-/g, '')}T${pad(x.getHours())}${pad(x.getMinutes())}00`
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Companion+//Appointments//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    `UID:${a.id}@companionplus`, `DTSTAMP:${stamp}`, `DTSTART:${local(new Date(y, mo - 1, dd, h, m))}`, `DTEND:${local(new Date(y, mo - 1, dd, h, m + 30))}`,
+    `SUMMARY:${txt(`Appointment with ${doc.name} (${doc.spec})`)}`, `LOCATION:${txt(doc.place)}`,
+    `DESCRIPTION:${txt(`Booking reference ${a.id}. Fee ₹${doc.fee}, paid at the clinic. A sample booking made in the Companion+ prototype.`)}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT1H', `DESCRIPTION:${txt(`Appointment with ${doc.name} in 1 hour`)}`, 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n'
+}
 const isDayStr = d => /^\d{4}-\d\d-\d\d$/.test(d)
 export const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 

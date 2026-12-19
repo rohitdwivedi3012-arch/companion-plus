@@ -215,7 +215,8 @@ export const DOCTORS = [
 ].map(([name, spec, years, langs, place, fee, days, about]) => ({ name, spec, years, langs, place, fee, days, about }))
 
 // The chat's opening line, and quick starts for a blank chat.
-export const CHAT_HELLO = 'Hi, I’m Your Companion. I can talk about your physical health, your mental health and your periods. What’s on your mind?'
+// Phase 3: the greeting when the chat is opened from "Want to discuss something".
+export const CHAT_HELLO = 'Hi, I’m Your Companion. What would you like to talk about today? I can help with your body, your mind and your periods. Take your time: this chat isn’t saved.'
 export const CHAT_STARTS = ['My period is late', 'I feel low and tired', 'Is my bleeding normal?', 'How can I sleep better?']
 // Words that mean someone may be in danger. The page then puts the helpline first.
 export const CRISIS = /\b(suicid\w*|kill (my ?self|me)|end (my|it all)|want to die|self[- ]?harm|hurt(ing)? myself|cut(ting)? myself|no reason to live|marna chahti|jeena nahi)\b/i

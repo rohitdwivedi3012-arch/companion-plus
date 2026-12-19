@@ -19,7 +19,7 @@ const U = { view: 'loading', tab: 'home', draft: '', find: '', sym: [], note: ''
   // The sign-up, log-in and forgot pages: typed values, errors under each box, and where in the steps.
   f: {}, fe: {}, show: {}, step: 'ask', opts: null, found: null, token: '', got: '',
   // After login: today's face, the chat (never saved), and the booking being made.
-  mood: '', moodGo: false, chat: [], chatHello: '', chatBusy: false, chatErr: '', left: null, msg: '', crisis: false, pick: {}, booked: null,
+  mood: '', moodGo: false, chat: [], chatHello: '', chatBusy: false, chatErr: '', left: null, msg: '', crisis: false, pick: {}, booked: null, changed: false,
   // Phase 2: the month shown on the cycle calendar ('' is this month) and the booking page's filter.
   cal: '', docFilter: '' }
 
@@ -114,6 +114,7 @@ function calendar() {
 <div class="cal-grid">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<i aria-hidden="true">${d[0]}</i>`).join('')}${'<span aria-hidden="true"></span>'.repeat(lead)}${days}</div>
 ${has ? `<p class="logged" role="status">${BADGE_TICK}${m === thisMonth() ? `Your current month cycle is logged (${L.monthName(m)}).` : `Your ${L.monthName(m)} cycle is logged.`}</p>` : `<p class="s cal-hint">${m === thisMonth() ? 'Tap the day your period started this month.' : `Tap the day your period started in ${L.monthName(m)}.`}</p>`}</div>`
 }
+const CAL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>'
 const BADGE_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'
 // P2-3 and P2-4: this month and the 3 before, then the average gap and what it means.
 function fourMonths() {
@@ -137,6 +138,10 @@ const HUB = [
 const MSG_MAX = 1000
 // Chat bubbles. Replies are escaped, then **bold** and line breaks are kept.
 const bubble = (r, t) => `<div class="bubble ${r}"><span class="vh">${r === 'user' ? 'You' : 'Your Companion'}: </span>${esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>`
+// "Next: Dr Sarin · Mon 21 Dec, 10:00 am" for the Home tile, or '' when nothing is booked.
+const shortDate = d => { const t = new Date(d + 'T12:00'); return `${t.toLocaleDateString('en-IN', { weekday: 'short' })} ${t.getDate()} ${t.toLocaleDateString('en-IN', { month: 'short' })}` }
+const appts = () => L.splitAppts(S.appts.filter(a => C.DOCTORS[a.doc]))
+const nextAppt = () => { const a = appts().soon[0]; return a ? `Next: ${C.DOCTORS[a.doc].name} · ${shortDate(a.d)}, ${L.clock(a.t)}` : '' }
 const longDate = d => new Date(d + 'T12:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const initials = n => n.replace(/^Dr\s+/, '').slice(0, 2).toUpperCase()
 const TINTS = ['mint', 'blush', 'sun', 'sky']
@@ -146,9 +151,10 @@ function doctor(d, i) {
   const past = t => p.d === today && t <= `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   return `<details class="doc" name="doc" ${U.pick.doc === i ? 'open' : ''}><summary><span class="avatar ${TINTS[i % 4]}" aria-hidden="true">${initials(d.name)}</span><span class="who"><b>${d.name}</b><small>${d.spec} · ${d.years} years</small></span></summary><div>
 <p>${d.about}</p><dl class="facts"><dt>Languages</dt><dd>${d.langs}</dd><dt>Clinic</dt><dd>${d.place}</dd><dt>Fee</dt><dd>₹${d.fee}</dd><dt>Sees patients on</dt><dd>${d.days.map(x => L.WEEK[x].slice(0, 3)).join(', ')}</dd></dl>
+${p.from ? `<div class="pane changing"><b>Changing your appointment</b> on ${shortDate(p.was.d)} at ${L.clock(p.was.t)}. Pick a new date or time, then book. ${btn('keep', 'Keep it as it is', 'txt')}</div>` : ''}
 <label class="f" for="bd-${i}">Date</label><input type="date" id="bd-${i}" data-bd="${i}" min="${today}" max="${ahead}" value="${p.d || ''}">
 <fieldset><legend>Time</legend><div class="chips">${C.SLOTS.map(t => `<button data-a="slot" data-v="${i}|${t}" aria-pressed="${p.t === t}" ${past(t) ? 'disabled' : ''}>${L.clock(t)}</button>`).join('')}</div></fieldset>
-${p.err ? `<p class="err" role="alert">${esc(p.err)}</p>` : ''}<button class="go wide" data-a="book" data-v="${i}">Book appointment</button></div></details>`
+${p.err ? `<p class="err" role="alert">${esc(p.err)}</p>` : ''}<button class="go wide" data-a="book" data-v="${i}">${p.from ? 'Book the new time' : 'Book appointment'}</button></div></details>`
 }
 // Every gap, and every logged date with Remove. Moved here from Track in Phase 2.
 function gapsAll() {
@@ -228,7 +234,7 @@ ${field('lp', 'Password', 'password', 'maxlength="20" autocomplete="current-pass
 <button class="go wide" data-a="closeTip">${U.again ? 'Done' : 'Start my day'}</button>${U.tip.source ? `<small>Source: <a href="${U.tip.source[1]}" target="_blank" rel="noopener">${U.tip.source[0]}</a>. General advice. Follow your doctor’s if it differs.</small>` : ''}</section>`,
 
   // US1: the first page after login. Four big choices, each with its own icon.
-  home: () => `<header class="hero"><h1>${hello()}, ${esc(me.name)}</h1><p>What would you like to do today?</p></header><div class="sec">${card(`<div class="hub">${HUB.map(([v, t, sub, icon, tint]) => `<button class="tile" data-a="${v === 'chat' ? 'chatFrom' : 'tab'}" data-v="${v}"><span class="disc ${tint}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg></span><b>${t}</b><span>${sub}</span></button>`).join('')}</div>`)}
+  home: () => `<header class="hero"><h1>${hello()}, ${esc(me.name)}</h1><p>What would you like to do today?</p></header><div class="sec">${card(`<div class="hub">${HUB.map(([v, t, sub, icon, tint]) => `<button class="tile" data-a="${v === 'chat' ? 'chatFrom' : 'tab'}" data-v="${v}"><span class="disc ${tint}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg></span><b>${t}</b><span>${v === 'doctors' && nextAppt() ? nextAppt() : sub}</span></button>`).join('')}</div>`)}
 ${card(HELPLINE)}</div>`,
 
   // US2 to US4: pick a face, then get a reply that fits it.
@@ -262,13 +268,15 @@ ${asked ? '' : `<div class="chips starts">${C.CHAT_STARTS.map(t => `<button data
   doctors: () => {
     if (U.booked) {
       const a = S.appts.find(x => x.id === U.booked), d = a && C.DOCTORS[a.doc]
-      if (d) return `<section class="hero full center found">${BIGTICK}<h1>Appointment confirmed</h1><div class="card ticket"><dl>${[['Doctor', `${d.name}, ${d.spec}`], ['Date', longDate(a.d)], ['Time', L.clock(a.t)], ['Clinic', d.place], ['Fee', `₹${d.fee}, paid at the clinic`], ['Booking reference', a.id]].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
-<p class="s">This is a sample booking in a prototype. No doctor has been told about it.</p><div class="row center">${btn('booked', 'Done', 'go')}${btn('tab', 'Prepare questions for it', 'alt', 'visit')}</div></section>`
+      if (d) return `<section class="hero full center found">${BIGTICK}<h1>${U.changed ? 'Appointment changed' : 'Appointment confirmed'}</h1><div class="card ticket"><dl>${[['Doctor', `${d.name}, ${d.spec}`], ['Date', longDate(a.d)], ['Time', L.clock(a.t)], ['Clinic', d.place], ['Fee', `₹${d.fee}, paid at the clinic`], ['Booking reference', a.id]].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
+<p class="s">This is a sample booking in a prototype. No doctor has been told about it.</p><div class="row center">${btn('ics', `${CAL_ICON}Add to my calendar`, 'alt cal-btn', a.id)}</div><div class="row center">${btn('booked', 'Done', 'go')}${btn('tab', 'Prepare questions for it', 'alt', 'visit')}</div></section>`
     }
-    const soon = S.appts.filter(a => a.d >= L.today() && C.DOCTORS[a.doc]).sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t))
-    return `${page('Book an appointment', 'Choose a doctor, then pick a date and a time.')}<div class="sec docs"><div class="side">
-${card(`${media(SCENE.visit, 'sky banner')}<p class="note"><b>Sample doctors.</b> This is a prototype: booking here doesn’t contact anyone.</p>`)}
-${card(`<h2>Your appointments</h2>${soon.length ? soon.map(a => { const d = C.DOCTORS[a.doc]; return `<div class="li"><div><b>${d.name}</b> · ${d.spec}<div class="s">${longDate(a.d)}, ${L.clock(a.t)} · Ref ${a.id}</div></div>${btn('unbook', 'Cancel', 'txt', a.id)}</div>` }).join('') : '<p class="s">None booked yet. Open a doctor to book.</p>'}`)}</div>
+    const { soon, past } = appts()
+    const intro = card(`${media(SCENE.visit, 'sky banner')}<p class="note"><b>Sample doctors.</b> This is a prototype: booking here doesn’t contact anyone.</p>`)
+    const mine = card(`<h2>Your appointments</h2>${soon.length ? soon.map(a => { const d = C.DOCTORS[a.doc]; return `<div class="li appt"><div><b>${d.name}</b> · ${d.spec}<div class="s">${longDate(a.d)}, ${L.clock(a.t)} · <span class="nowrap">Ref ${a.id}</span></div><div class="row">${btn('change', 'Change', 'txt', a.id)}${btn('ics', 'Add to calendar', 'txt', a.id)}${btn('unbook', 'Cancel', 'txt', a.id)}</div></div></div>` }).join('') : '<p class="s">None booked yet. Open a doctor to book.</p>'}
+${past.length ? `<details><summary>Past appointments (${past.length})</summary><div>${past.map(a => { const d = C.DOCTORS[a.doc]; return `<div class="li"><div><b>${d.name}</b> · ${d.spec}<div class="s">${longDate(a.d)}, ${L.clock(a.t)} · ${d.place}</div></div></div>` }).join('')}</div></details>` : ''}`)
+    // With something booked, phones show the appointments before the doctor list.
+    return `${page('Book an appointment', 'Choose a doctor, then pick a date and a time.')}<div class="sec docs"><div class="side">${soon.length ? mine + intro : intro + mine}</div>
 ${card(`<h2>Doctors</h2>${U.docFilter ? `<p class="sub">Showing gynaecologists and endocrinologists, the experts for periods and hormones. ${btn('docAll', 'Show all doctors', 'txt')}</p>` : `<p class="sub">${count(C.DOCTORS.length, 'doctor')}. Tap one to see details and book.</p>`}${C.DOCTORS.map((d, i) => !U.docFilter || C.CYCLE_DOCTORS.includes(d.spec) ? doctor(d, i) : '').join('')}`, 'list')}</div>`
   },
 
@@ -651,13 +659,31 @@ const A = {
   },
   book(v) {
     const i = +v, d = C.DOCTORS[i], p = U.pick.doc === i ? U.pick : { doc: i }
-    const err = d ? L.slotProblem(d, p.d, p.t, S.appts) : 'Pick a doctor.'
+    const others = S.appts.filter(a => a.id !== p.from)
+    const err = d ? L.slotProblem(d, p.d, p.t, others) : 'Pick a doctor.'
     if (err) { U.pick = { ...p, err }; draw(); return document.querySelector('.doc[open] .err')?.scrollIntoView({ block: 'center' }) }
     const id = 'CP-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().slice(0, 6).padStart(6, '0')
-    change(() => S.appts.push({ id, doc: i, d: p.d, t: p.t, made: L.today() }))
-    U.pick = {}; U.booked = id; draw(true)
+    change(() => { S.appts = S.appts.filter(a => a.id !== p.from); S.appts.push({ id, doc: i, d: p.d, t: p.t, made: L.today() }) })
+    U.changed = !!p.from; U.pick = {}; U.booked = id; draw(true)
   },
-  booked() { U.booked = null; draw(true) },
+  booked() { U.booked = null; U.changed = false; draw(true) },
+  // Change: open that doctor with the booked date and time; booking the new time replaces it.
+  change(v) {
+    const a = S.appts.find(x => x.id === v)
+    if (!a) return
+    U.docFilter = ''; U.pick = { doc: a.doc, d: a.d, t: a.t, from: a.id, was: { d: a.d, t: a.t } }; draw()
+    document.querySelector('.doc[open]')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  },
+  keep() { U.pick = {}; draw() },
+  // Saves a calendar file the phone or computer opens in its calendar app. Nothing is sent anywhere.
+  ics(v) {
+    const a = S.appts.find(x => x.id === v), d = a && C.DOCTORS[a.doc]
+    if (!d) return
+    const url = URL.createObjectURL(new Blob([L.ics(a, d)], { type: 'text/calendar' })), l = document.createElement('a')
+    l.href = url; l.download = `appointment-${a.id}.ics`; document.body.append(l); l.click(); l.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10e3)
+    toast('Calendar file saved. Open it to add the appointment to your calendar.')
+  },
   // From the cycle page: the booking page, showing the doctors for periods and hormones.
   bookFor() { A.tab('doctors'); U.docFilter = 'cycle'; draw(true) },
   docAll() { U.docFilter = ''; draw() },
