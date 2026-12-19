@@ -13,3 +13,8 @@
 /undefined
 /SETUP.md
 /public/Example Design.png
+# Planning documents and Word's temporary files
+*.docx
+~$*
+~WRL*
+*.tmp

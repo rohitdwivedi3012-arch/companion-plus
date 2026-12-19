@@ -25,6 +25,8 @@ Try it without any accounts: `npm run demo`, then open the address it prints. De
    npx supabase secrets set --env-file supabase/functions/.env
    npx supabase functions deploy send-reminders
    npx supabase functions deploy account
+   npx supabase secrets set ANTHROPIC_API_KEY=<your key>   # type it yourself; never in a file in this folder
+   npx supabase functions deploy companion
    npx supabase db query --remote --file supabase/cron.sql
    ```
 8. **Vercel:** add the three `VITE_` values from `.env.local` as environment variables, then `vercel deploy --prod`.
@@ -37,6 +39,7 @@ Try it without any accounts: `npm run demo`, then open the address it prints. De
 - With two accounts, confirm neither sees the other's entries.
 - Set a reminder two minutes ahead, close the app and wait. Try Android and iPhone.
 - Delete a test account. It must show as "Deleted user" with no name.
+- Open Your Companion: ask about periods, then about cricket (it must refuse), and check the Tele‑MANAS box shows.
 - Ask a gynaecologist to review `src/content.js` and `judge()` in `src/logic.js`.
 
 ## Tests

@@ -11,7 +11,9 @@ export const tipIndex = (day, n) => dayNum(day) % n
 export const gaps = periods => periods.slice(1).map((p, i) => ({ from: periods[i], n: dayNum(p) - dayNum(periods[i]) }))
 export const upper = ans => ans.since === '1-3 years' ? 45 : 35
 
-export const blank = () => ({ path: '', ans: { signs: [], red: [] }, result: false, done: [], qs: [], own: [], periods: [], notes: [], taken: {}, seen: '' })
+// moods are kept only while moodSave is on: { '2026-12-19': 'good' | 'unsure' | 'bad' }.
+export const MOODS = ['good', 'unsure', 'bad']
+export const blank = () => ({ path: '', ans: { signs: [], red: [] }, result: false, done: [], qs: [], own: [], periods: [], notes: [], taken: {}, seen: '', moodSave: false, moods: {}, appts: [] })
 export function clean(o) {
   const b = blank(), isDay = d => /^\d{4}-\d\d-\d\d$/.test(d)
   if (o && typeof o === 'object') for (const k in b) if (o[k] != null && typeof o[k] === typeof b[k] && Array.isArray(o[k]) === Array.isArray(b[k])) b[k] = structuredClone(o[k])
@@ -20,8 +22,31 @@ export function clean(o) {
   b.periods = b.periods.filter(isDay).sort()
   // A note with no signs and no text has nothing to show or remove, so it is dropped.
   b.notes = b.notes.filter(n => n && isDay(n.d) && Array.isArray(n.s) && (n.s.length > 0 || String(n.t ?? '').trim() !== ''))
+  // Without the user's yes, no mood is kept, whatever was saved before. Only the last 60 days are kept.
+  const from = iso(new Date(Date.now() - 60 * 864e5))
+  b.moods = b.moodSave ? Object.fromEntries(Object.entries(b.moods).filter(([d, m]) => isDay(d) && d >= from && MOODS.includes(m)).sort()) : {}
+  b.appts = b.appts.filter(a => a && typeof a.id === 'string' && Number.isInteger(a.doc) && isDay(a.d) && /^\d\d:\d\d$/.test(a.t)).slice(-50)
   return b
 }
+
+// The last n days as dates, oldest first, ending today.
+export const lastDays = (n, end = new Date()) => Array.from({ length: n }, (_, i) => { const t = new Date(end); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - (n - 1 - i)); return iso(t) })
+export const weekday = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getDay() }
+
+// Booking: a slot is free if it isn't in the past and the user hasn't already got one then with that doctor.
+export function slotProblem(doc, d, t, appts, now = new Date()) {
+  if (!d) return 'Pick a date first.'
+  if (!isDayStr(d)) return 'Pick a date from the calendar.'
+  if (d < iso(now)) return 'That date has passed. Pick today or a later date.'
+  if (dayNum(d) - dayNum(iso(now)) > 60) return 'You can book up to 60 days ahead.'
+  if (!doc.days.includes(weekday(d))) return `${doc.name} doesn’t see patients on ${WEEK[weekday(d)]}s. Pick another date.`
+  if (!t) return 'Pick a time.'
+  if (d === iso(now) && t <= `${pad(now.getHours())}:${pad(now.getMinutes())}`) return 'That time has passed. Pick a later time.'
+  if (appts.some(a => a.d === d && a.t === t)) return 'You already have an appointment at that time.'
+  return ''
+}
+const isDayStr = d => /^\d{4}-\d\d-\d\d$/.test(d)
+export const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 export const needed = ans => ans.since === 'Not started yet' ? ['age', 'since'] : QUESTIONS.map(q => q[0])
 

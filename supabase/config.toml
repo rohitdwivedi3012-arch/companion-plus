@@ -6,3 +6,7 @@ verify_jwt = false
 
 [functions.account]
 verify_jwt = false
+
+# Checks the user's login token itself, so new-style API keys work too.
+[functions.companion]
+verify_jwt = false

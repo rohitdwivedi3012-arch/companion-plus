@@ -163,3 +163,59 @@ export const TIPS = [
   ['heart', 'Be as kind to yourself as to a friend', 'PCOS is a health condition. It isn’t your fault.', null],
   ['sun', 'Check the calendar', 'Is there a blood pressure, sugar or follow-up visit due? PCOS care includes a yearly blood pressure check.', 'guide'],
 ].map(([art, title, text, s]) => ({ art, title, text, source: s?.startsWith('nin:') ? ['ICMR-NIN', `${URLS.nin}#page=${s.slice(4)}`] : s && TIP[s] }))
+
+/* ---------- after login: mood, videos, deals, doctors ---------- */
+export const MOOD = {
+  good: { face: '😊', label: 'Good', say: 'Good to know you are in a great mood. Let us show you some Amazon deals.' },
+  unsure: { face: '🤔', label: 'Not sure', say: 'Is there anything we can do to help? You can chat with us.' },
+  bad: { face: '😢', label: 'Bad', say: 'Let us help improve your mood. Do you want to continue?' },
+}
+// Clean, light comedy and gentle satire that doesn't make fun of women. Each opens a YouTube search,
+// so a removed video never leaves a dead link. [title, what it is, search, emoji, tint]
+const YT = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q)
+export const VIDEOS = [
+  ['Mr Bean', 'Silly, silent and safe for everyone', 'Mr Bean official funny clips', '🧸', 'sun'],
+  ['Taarak Mehta Ka Ooltah Chashmah', 'Family sitcom from Gokuldham Society', 'Taarak Mehta Ka Ooltah Chashmah funniest scenes', '🏘️', 'mint'],
+  ['Panchayat', 'Gentle village comedy', 'Panchayat web series funny scenes', '🌾', 'blush'],
+  ['Yes Minister', 'Classic satire on government red tape', 'Yes Minister best scenes', '🏛️', 'sky'],
+  ['Jaane Bhi Do Yaaro', 'Satire on corruption, a Hindi classic', 'Jaane Bhi Do Yaaro funny scenes', '🎬', 'sun'],
+  ['Charlie Chaplin', 'Old-school slapstick', 'Charlie Chaplin funniest scenes', '🎩', 'mint'],
+  ['Shaun the Sheep', 'Farmyard chaos, no words needed', 'Shaun the Sheep official full episodes', '🐑', 'blush'],
+  ['Funny animals', 'Cats and dogs being ridiculous', 'funny cats and dogs compilation', '🐶', 'sky'],
+].map(([t, k, q, e, c]) => ({ t, k, url: YT(q), e, c }))
+
+// Amazon India deals and searches. No prices: they change on Amazon all the time.
+const AMZ = q => 'https://www.amazon.in/s?k=' + encodeURIComponent(q)
+export const DEALS = [
+  ['Today’s Deals', 'Every offer on Amazon today', 'https://www.amazon.in/deals', '🏷️', 'sun'],
+  ['Period comfort', 'Heating pads and hot water bags', AMZ('heating pad for period cramps'), '🔥', 'blush'],
+  ['Self-care', 'Skin care, bath and body', AMZ('self care gift set for women'), '🧴', 'mint'],
+  ['Books that lift you', 'Feel-good reads and bestsellers', AMZ('feel good books bestsellers'), '📚', 'sky'],
+  ['Yoga and fitness', 'Mats, bands and light weights', AMZ('yoga mat and fitness accessories for women'), '🧘‍♀️', 'mint'],
+  ['Herbal teas', 'Chamomile, tulsi and more', AMZ('herbal tea chamomile tulsi'), '🍵', 'sun'],
+  ['Journals', 'Gratitude and mood journals', AMZ('gratitude journal'), '📓', 'blush'],
+  ['Water bottles', 'Keep a bottle close all day', AMZ('insulated water bottle'), '💧', 'sky'],
+].map(([t, k, url, e, c]) => ({ t, k, url, e, c }))
+
+// Sample doctors for the prototype. Not real people: no booking is sent anywhere.
+// days: 0 is Sunday. All slots are local times.
+export const SLOTS = ['10:00', '11:00', '12:30', '16:00', '17:30', '19:00']
+export const DOCTORS = [
+  ['Dr Sarin', 'Gynaecologist', 14, 'Hindi, English', 'Andheri West, Mumbai', 800, [1, 2, 3, 4, 5, 6], 'Irregular periods, PCOS and planning a pregnancy.'],
+  ['Dr Sohan', 'Endocrinologist', 11, 'Hindi, English, Marathi', 'Bandra, Mumbai', 900, [1, 3, 5], 'Hormones, thyroid and insulin resistance.'],
+  ['Dr Himanshi', 'Gynaecologist', 9, 'Hindi, English, Punjabi', 'Karol Bagh, Delhi', 700, [1, 2, 4, 5, 6], 'Painful or heavy periods and contraception.'],
+  ['Dr Vikas', 'Dermatologist', 12, 'Hindi, English', 'Sector 18, Noida', 650, [2, 3, 4, 6], 'Acne, unwanted hair growth and hair thinning.'],
+  ['Dr Keerthi', 'Gynaecologist', 16, 'Tamil, English, Telugu', 'T. Nagar, Chennai', 850, [1, 2, 3, 4, 5], 'PCOS, fertility and pregnancy care.'],
+  ['Dr Anil', 'General physician', 20, 'Hindi, English, Bengali', 'Salt Lake, Kolkata', 500, [1, 2, 3, 4, 5, 6], 'Everyday health, blood tests and check-ups.'],
+  ['Dr Abhinav', 'Psychiatrist', 8, 'Hindi, English', 'Koramangala, Bengaluru', 1000, [1, 2, 4, 5], 'Low mood, anxiety and sleep problems.'],
+  ['Dr Deepak', 'Dietitian', 10, 'Hindi, English, Gujarati', 'Navrangpura, Ahmedabad', 600, [1, 3, 4, 6], 'Food plans for PCOS, weight and blood sugar.'],
+  ['Dr Osho', 'Clinical psychologist', 7, 'Hindi, English', 'Kothrud, Pune', 900, [2, 3, 5, 6], 'Talking therapy for stress and body image.'],
+  ['Dr Sonam', 'Gynaecologist', 13, 'Hindi, English, Nepali', 'Rajpur Road, Dehradun', 750, [1, 2, 3, 5, 6], 'Period problems from teens to menopause.'],
+  ['Dr Aparimay', 'Endocrinologist', 15, 'Hindi, English, Kannada', 'Jayanagar, Bengaluru', 950, [1, 2, 3, 4], 'Diabetes, PCOS and hormone tests.'],
+].map(([name, spec, years, langs, place, fee, days, about]) => ({ name, spec, years, langs, place, fee, days, about }))
+
+// The chat's opening line, and quick starts for a blank chat.
+export const CHAT_HELLO = 'Hi, I’m Your Companion. I can talk about your physical health, your mental health and your periods. What’s on your mind?'
+export const CHAT_STARTS = ['My period is late', 'I feel low and tired', 'Is my bleeding normal?', 'How can I sleep better?']
+// Words that mean someone may be in danger. The page then puts the helpline first.
+export const CRISIS = /\b(suicid\w*|kill (my ?self|me)|end (my|it all)|want to die|self[- ]?harm|hurt(ing)? myself|cut(ting)? myself|no reason to live|marna chahti|jeena nahi)\b/i

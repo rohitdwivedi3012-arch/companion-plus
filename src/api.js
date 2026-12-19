@@ -41,6 +41,17 @@ export const api = {
   addQuestion: async q => ok(await sb.rpc('admin_add_question', { q })),
   setRequired: async n => ok(await sb.rpc('admin_set_required', { n })),
 
+  // Your Companion. Expected refusals (daily limit, bad input) come back as { error }; a thrown error is a failure.
+  async chat(messages) {
+    const { data, error } = await sb.functions.invoke('companion', { body: { messages } })
+    if (error) {
+      const body = await error.context?.json?.().catch(() => null)
+      if (body?.error) return body
+      throw error
+    }
+    return data
+  },
+
   profile: async () => ok(await sb.from('profiles').select('name,member_no,username').maybeSingle()),
   async join(name) {
     ok(await sb.from('profiles').insert({ name, adult_ok: true, consent_version: 2 }))

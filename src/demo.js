@@ -92,6 +92,21 @@ export const api = {
       visits: m.flatMap(([no, name, , , l, n, s]) => Array.from({ length: n }, (_, i) => ({ no, name, started: ago(l + i * 1.3), seconds: Math.round(s / n) }))).sort((a, b) => a.started < b.started ? 1 : -1),
     }
   },
+  // A pretend Companion with the same rules as the real one: health topics only, 30 messages a day.
+  async chat(messages) {
+    if (new URLSearchParams(location.search).has('offline')) throw new Error('offline')
+    await new Promise(r => setTimeout(r, 500))
+    const used = get('chats', 0)
+    if (used >= 30) return { error: 'limit' }
+    put('chats', used + 1)
+    const q = messages.at(-1).content
+    const reply = /die|suicid|harm|hurt|kill/i.test(q)
+      ? 'I’m really sorry you’re feeling this way. You don’t have to go through it alone. Please call **Tele-MANAS on 14416** now, or 112 in an emergency, and reach out to someone you trust. **This is a demo reply.**'
+      : /period|bleed|cramp|pcos|mood|sad|low|anxious|stress|sleep|tired|pain|health|feel|body|weight|acne/i.test(q)
+      ? 'Thanks for telling me. Many people feel this way. Notice when it happens and how long it lasts, and talk to a doctor if it keeps going or gets worse. **This is a demo reply.**'
+      : 'I’m sorry, I won’t be able to help you with that. I can only talk about physical health, mental health and periods.'
+    return { reply, left: 30 - used - 1 }
+  },
   pushSupported: () => true,
   pushState: async () => get('push', false),
   async pushOn() { put('push', true); return true },

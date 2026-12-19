@@ -17,7 +17,9 @@ let S = L.blank(), user = null, me = null, rev = 0, rems = [], push = false
 // Things on screen that aren't saved.
 const U = { view: 'loading', tab: 'home', draft: '', find: '', sym: [], note: '', pop: '', rl: '', rt: '', rd: [0, 1, 2, 3, 4, 5, 6], rn: false, name: '', tip: null, err: '',
   // The sign-up, log-in and forgot pages: typed values, errors under each box, and where in the steps.
-  f: {}, fe: {}, show: {}, step: 'ask', opts: null, found: null, token: '', got: '' }
+  f: {}, fe: {}, show: {}, step: 'ask', opts: null, found: null, token: '', got: '',
+  // After login: today's face, the chat (never saved), and the booking being made.
+  mood: '', moodGo: false, chat: [], chatHello: '', chatBusy: false, chatErr: '', left: null, msg: '', crisis: false, pick: {}, booked: null }
 
 /* ---------- saving ---------- */
 let dirty = false, saving = false, timer
@@ -101,6 +103,44 @@ const dayKeys = () => [...Array.from({ length: 14 }, (_, i) => {
   const iso = [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(x => String(x).padStart(2, '0')).join('-'), on = S.periods.includes(iso)
   return `<button class="key ${i ? '' : 'today'} ${iso === U.pop ? 'pop' : ''}" data-a="day" data-v="${iso}" aria-pressed="${on}" aria-label="Period started ${i ? '' : 'today, '}${t.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${i ? DAYS[t.getDay()] : 'Today'}</small><b>${t.getDate()}</b>${on ? '<em>Undo</em>' : DROP}</button>`
 }), `<button class="key older" data-a="tab" data-v="track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH.cal}"/></svg><small>Older date</small></button>`]
+const HELPLINE = `<p class="helpline">In case you are not comfortable speaking, reach out to Tele‑MANAS, reachable anytime on <a href="tel:14416">14416</a> or <a href="tel:18008914416">1800-891-4416</a> ${FLAG}</p>`
+// The four choices on Home: [page, title, line under it, icon, tint]
+const HUB = [
+  ['mood', 'Track your mood', 'Tell us how you feel today', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 14.5c1.9 2 5.1 2 7 0M9 9.5v.5M15 9.5v.5', 'sun'],
+  ['cycle', 'Track your cycle', 'Log periods and see your day', 'M12 3C9.5 7.5 6 10.5 6 15a6 6 0 0 0 12 0c0-4.5-3.5-7.5-6-12zM9.5 15.5a2.5 2.5 0 0 0 2.5 2.5', 'blush'],
+  ['chat', 'Want to discuss something', 'Chat with Your Companion', 'M4 5h11v8H8l-4 3zM15 9h5v8h-1v3l-3-3h-5v-4', 'mint'],
+  ['doctors', 'Book an appointment', 'Pick a doctor and a time', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4', 'sky'],
+]
+const MSG_MAX = 1000
+// Chat bubbles. Replies are escaped, then **bold** and line breaks are kept.
+const bubble = (r, t) => `<div class="bubble ${r}"><span class="vh">${r === 'user' ? 'You' : 'Your Companion'}: </span>${esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>`
+const longDate = d => new Date(d + 'T12:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const initials = n => n.replace(/^Dr\s+/, '').slice(0, 2).toUpperCase()
+const TINTS = ['mint', 'blush', 'sun', 'sky']
+function doctor(d, i) {
+  const p = U.pick.doc === i ? U.pick : {}, now = new Date(), today = L.today()
+  const ahead = L.iso(new Date(now.getTime() + 60 * 864e5))
+  const past = t => p.d === today && t <= `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  return `<details class="doc" name="doc" ${U.pick.doc === i ? 'open' : ''}><summary><span class="avatar ${TINTS[i % 4]}" aria-hidden="true">${initials(d.name)}</span><span class="who"><b>${d.name}</b><small>${d.spec} · ${d.years} years</small></span></summary><div>
+<p>${d.about}</p><dl class="facts"><dt>Languages</dt><dd>${d.langs}</dd><dt>Clinic</dt><dd>${d.place}</dd><dt>Fee</dt><dd>₹${d.fee}</dd><dt>Sees patients on</dt><dd>${d.days.map(x => L.WEEK[x].slice(0, 3)).join(', ')}</dd></dl>
+<label class="f" for="bd-${i}">Date</label><input type="date" id="bd-${i}" data-bd="${i}" min="${today}" max="${ahead}" value="${p.d || ''}">
+<fieldset><legend>Time</legend><div class="chips">${C.SLOTS.map(t => `<button data-a="slot" data-v="${i}|${t}" aria-pressed="${p.t === t}" ${past(t) ? 'disabled' : ''}>${L.clock(t)}</button>`).join('')}</div></fieldset>
+${p.err ? `<p class="err" role="alert">${esc(p.err)}</p>` : ''}<button class="go wide" data-a="book" data-v="${i}">Book appointment</button></div></details>`
+}
+// A card that opens another site in a new tab: emoji picture, title, one line, and where it goes.
+const PLAY = 'M8 5v14l11-7z', BAG = 'M6 8h12l-1 12H7zM9 8V6a3 3 0 0 1 6 0v2'
+const link = (x, where, glyph) => `<a class="pic out" href="${x.url}" target="_blank" rel="noopener noreferrer"><span class="media ${x.c}"><span class="big-emoji" aria-hidden="true">${x.e}</span></span><b>${x.t}</b><span>${x.k}</span><small class="go-out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${glyph}"/></svg>${where}<span class="vh"> (opens in a new tab)</span></small></a>`
+// The last 30 days as a small calendar of faces, Monday first.
+function moodMonth() {
+  const days = L.lastDays(30), lead = (L.weekday(days[0]) + 6) % 7, n = { good: 0, unsure: 0, bad: 0 }
+  days.forEach(d => { const m = S.moods[d]; if (m) n[m]++ })
+  const any = n.good + n.unsure + n.bad
+  return `<h2>Your last month</h2><p class="sub">${any ? L.MOODS.filter(k => n[k]).map(k => `${C.MOOD[k].face} ${C.MOOD[k].label} ${count(n[k], 'day')}`).join(' · ') : 'Your moods will show here, one face a day.'}</p>
+<div class="month" role="list" aria-label="Moods over the last 30 days">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<i class="wd" aria-hidden="true">${d}</i>`).join('')}${'<i aria-hidden="true"></i>'.repeat(lead)}${days.map(d => {
+    const m = S.moods[d], label = new Date(d + 'T12:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
+    return `<span role="listitem" class="day ${m || 'none'} ${d === L.today() ? 'now' : ''}" aria-label="${label}: ${m ? C.MOOD[m].label : 'nothing saved'}"><span aria-hidden="true">${m ? C.MOOD[m].face : ''}</span><small aria-hidden="true">${+d.slice(8)}</small></span>`
+  }).join('')}</div>`
+}
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const hello = () => { const h = new Date().getHours(); return h < 4 || h >= 17 ? 'Good evening' : h < 12 ? 'Good morning' : 'Good afternoon' }
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -158,7 +198,52 @@ ${field('lp', 'Password', 'password', 'maxlength="20" autocomplete="current-pass
   tip: () => `<section class="tip full"><p>${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>${ART[U.tip.art]}<h1>${U.tip.title}</h1><p class="big">${U.tip.text}</p>
 <button class="go wide" data-a="closeTip">${U.again ? 'Done' : 'Start my day'}</button>${U.tip.source ? `<small>Source: <a href="${U.tip.source[1]}" target="_blank" rel="noopener">${U.tip.source[0]}</a>. General advice. Follow your doctor’s if it differs.</small>` : ''}</section>`,
 
-  home: () => {
+  // US1: the first page after login. Four big choices, each with its own icon.
+  home: () => `<header class="hero"><h1>${hello()}, ${esc(me.name)}</h1><p>What would you like to do today?</p></header><div class="sec">${card(`<div class="hub">${HUB.map(([v, t, sub, icon, tint]) => `<button class="tile" data-a="${v === 'chat' ? 'chatFrom' : 'tab'}" data-v="${v}"><span class="disc ${tint}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg></span><b>${t}</b><span>${sub}</span></button>`).join('')}</div>`)}
+${card(HELPLINE)}</div>`,
+
+  // US2 to US4: pick a face, then get a reply that fits it.
+  mood: () => {
+    const m = U.mood, said = m && C.MOOD[m]
+    return `${page('How are you feeling?', 'Tap the face that fits you best right now.')}<div class="sec">
+${card(`<div class="faces" role="group" aria-label="Your mood">${L.MOODS.map(k => `<button class="face-btn ${k}" data-a="mood" data-v="${k}" aria-pressed="${m === k}"><span class="emoji" aria-hidden="true">${C.MOOD[k].face}</span>${C.MOOD[k].label}</button>`).join('')}</div>
+<div class="li save"><input type="checkbox" id="moodSave" data-a="moodSave" ${S.moodSave ? 'checked' : ''}><div><label for="moodSave">Save my mood so I can see my last month</label><div class="s">Kept privately with your entries. Only you can see it. Untick to stop saving and delete saved moods.</div></div></div>`)}
+${said ? card(`<p class="said" role="status"><span aria-hidden="true">${said.face}</span>${said.say}</p>${
+  m === 'bad' ? (U.moodGo ? '' : `<div class="row">${btn('moodGo', 'Yes, continue')}${btn('tab', 'Not now', 'alt', 'home')}</div>`)
+  : m === 'good' ? '' : `<div class="row">${btn('tab', 'Chat with Your Companion', 'go', 'chat')}</div>`}`, 'reply') : ''}
+${m === 'bad' ? card(HELPLINE) : ''}
+${m === 'bad' && U.moodGo ? card(`<h2>Something to make you smile</h2><p class="sub">Clean, light comedy. Each one opens YouTube in a new tab.</p><div class="grid">${C.VIDEOS.map(x => link(x, 'Watch on YouTube', PLAY)).join('')}</div>`) : ''}
+${m === 'good' ? card(`<h2>Deals for a good day</h2><p class="sub">Each one opens Amazon.in in a new tab. Prices and offers are set by Amazon and change often. Companion+ earns nothing from these links.</p><div class="grid">${C.DEALS.map(x => link(x, 'See on Amazon', BAG)).join('')}</div>`) : ''}
+${S.moodSave ? card(moodMonth()) : ''}</div>`
+  },
+
+  // US5: Your Companion. The conversation lives only in this page: it is never saved.
+  chat: () => {
+    const asked = U.chat.some(x => x.r === 'user'), last = U.chat.at(-1), stuck = !U.chatBusy && last?.r === 'user'
+    return `${page('Your Companion', 'Talk about your physical health, your mental health or your periods.')}<div class="sec">
+${card(U.crisis ? `<div class="alarm" role="alert"><p><b>If you might hurt yourself, please call Tele‑MANAS on <a href="tel:14416">14416</a> now, or 112 in an emergency.</b> You don’t have to go through this alone.</p></div>${HELPLINE}` : HELPLINE)}
+${card(`<div class="msgs" role="log" aria-live="polite" aria-label="Conversation">${bubble('assistant', U.chatHello || C.CHAT_HELLO)}${U.chat.map(x => bubble(x.r, x.t)).join('')}${U.chatBusy ? '<div class="bubble assistant typing" aria-label="Your Companion is typing"><i></i><i></i><i></i></div>' : ''}</div>
+${U.chatErr ? `<p class="err" role="alert">${esc(U.chatErr)}</p>${stuck && U.left !== 0 ? `<div class="row">${btn('retry', 'Try again', 'alt')}</div>` : ''}` : ''}
+${asked ? '' : `<div class="chips starts">${C.CHAT_STARTS.map(t => `<button data-a="ask" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>`}
+<form data-submit="send" class="say-box" novalidate><label class="vh" for="msg">Your message</label><textarea id="msg" rows="2" maxlength="${MSG_MAX}" placeholder="Type your message" ${U.left === 0 ? 'disabled' : ''}>${esc(U.msg)}</textarea><button class="go" type="submit" ${U.chatBusy || U.left === 0 ? 'disabled' : ''}>Send</button></form>
+<p class="s">${U.left != null ? `${count(U.left, 'message')} left today. ` : ''}Chats aren’t saved: they’re gone when you leave or refresh. Answers come from AI and can be wrong. They aren’t a diagnosis or medical advice.</p>`)}</div>`
+  },
+
+  // US6: sample doctors in an accordion, a date and a time, then a confirmation.
+  doctors: () => {
+    if (U.booked) {
+      const a = S.appts.find(x => x.id === U.booked), d = a && C.DOCTORS[a.doc]
+      if (d) return `<section class="hero full center found">${BIGTICK}<h1>Appointment confirmed</h1><div class="card ticket"><dl>${[['Doctor', `${d.name}, ${d.spec}`], ['Date', longDate(a.d)], ['Time', L.clock(a.t)], ['Clinic', d.place], ['Fee', `₹${d.fee}, paid at the clinic`], ['Booking reference', a.id]].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
+<p class="s">This is a sample booking in a prototype. No doctor has been told about it.</p><div class="row center">${btn('booked', 'Done', 'go')}${btn('tab', 'Prepare questions for it', 'alt', 'visit')}</div></section>`
+    }
+    const soon = S.appts.filter(a => a.d >= L.today() && C.DOCTORS[a.doc]).sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t))
+    return `${page('Book an appointment', 'Choose a doctor, then pick a date and a time.')}<div class="sec docs"><div class="side">
+${card(`${media(SCENE.visit, 'sky banner')}<p class="note"><b>Sample doctors.</b> This is a prototype: booking here doesn’t contact anyone.</p>`)}
+${card(`<h2>Your appointments</h2>${soon.length ? soon.map(a => { const d = C.DOCTORS[a.doc]; return `<div class="li"><div><b>${d.name}</b> · ${d.spec}<div class="s">${longDate(a.d)}, ${L.clock(a.t)} · Ref ${a.id}</div></div>${btn('unbook', 'Cancel', 'txt', a.id)}</div>` }).join('') : '<p class="s">None booked yet. Open a doctor to book.</p>'}`)}</div>
+${card(`<h2>Doctors</h2><p class="sub">${count(C.DOCTORS.length, 'doctor')}. Tap one to see details and book.</p>${C.DOCTORS.map(doctor).join('')}`, 'list')}</div>`
+  },
+
+  cycle: () => {
     const last = S.periods.at(-1), d = last ? L.dayNum(L.today()) - L.dayNum(last) + 1 : 0, list = C.STEPS[S.path], due = doses()
     const hi = L.upper(S.ans), n = list.filter(x => S.done.includes(x[0])).length, g = L.gaps(S.periods).at(-1), tip = tipToday(), on = rems.filter(x => x.active).length, asks = S.qs.length + S.own.length
     const tools = {
@@ -167,7 +252,7 @@ ${field('lp', 'Password', 'password', 'maxlength="20" autocomplete="current-pass
       explain: pic('tab', 'explain', media(SCENE.explain, 'mint', badge('list', count(C.MEDS.length, 'medicine'))), 'Look up a medicine', 'What it’s for and what to watch'),
       remind: pic('tab', 'remind', media(SCENE.remind, 'sky', badge('clock', on ? count(on, 'reminder') : 'None set')), 'Set a reminder', 'For the medicines you take'),
     }
-    return `<header class="hero"><h1>${hello()}, ${esc(me.name)}</h1></header><div class="sec">
+    return `${page('Track your cycle')}<div class="sec">
 ${card(`<h2>Your cycle today</h2><p class="sub">${S.ans.horm === 'Yes' ? 'Hormonal contraception, pregnancy or breastfeeding changes your cycle, so the day count may not mean much now.' : d > 91 ? 'It has been more than 90 days. Book a doctor’s visit, and take a pregnancy test if that’s possible.' : `The next period usually starts between day 21 and day ${hi}.`}</p>
 ${rail('r-today', [
   pic('tab', 'track', media(board(d, hi), 'mint', d ? badge('cal', 'Day ' + d) : ''), d ? `Day ${d} of this cycle` : 'No period logged yet', '', d ? `Started ${L.nice(last)}` : 'Log your last period to start the count', `${d ? '<i class="k-now">Today</i>' : ''}${d > 1 ? '<i class="k-past">So far</i>' : ''}<i class="k-next">Usual start</i>`),
@@ -178,7 +263,7 @@ ${due && card(`<h2>Medicines today</h2><p class="sub">Tick each one when you’v
 ${card(`<h2>${S.path === 'post' ? 'Make sense of your treatment' : 'Get ready to ask for help'}</h2><p class="sub">Pick what would help you most right now.</p>${rail('r-tools', (S.path === 'post' ? ['explain', 'visit', 'remind', 'check'] : ['check', 'visit', 'explain', 'remind']).map(k => tools[k]))}`)}
 ${card(`<h2>${S.path === 'post' ? 'What to do after a diagnosis' : 'What to do before a diagnosis'}</h2><p class="sub">${n} of ${list.length} done. Go in any order.</p><div class="steps" aria-hidden="true">${list.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>
 ${list.map(([k, t, w]) => tick('st-' + k, 'step', k, S.done.includes(k), t, w)).join('')}`)}
-${card(`<p class="helpline">In case you are not comfortable speaking, reach out to Tele‑MANAS, reachable anytime on <a href="tel:14416">14416</a> or <a href="tel:18008914416">1800-891-4416</a> ${FLAG}</p>`)}</div>`
+${card(HELPLINE)}</div>`
   },
 
   check: () => {
@@ -251,7 +336,7 @@ function hits() {
 
 const TABS = { home: ['Home', 'M3 11l9-8 9 8v10h-6v-6H9v6H3z'], track: ['Track', 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4'], explain: ['Explain', 'M4 4h16v13H10l-5 4v-4H4zM8 9h8M8 12h5'], remind: ['Remind', 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 22h4'], account: ['Account'] }
 // Reached from cards on Home, so Home stays lit in the menu.
-const UNDER = { check: 'home', visit: 'home' }
+const UNDER = { cycle: 'home', check: 'home', visit: 'home', mood: 'home', chat: 'home', doctors: 'home' }
 let shown = ''
 // The carousel plays on every opening, except the report, a tapped reminder, and the trip back from Google.
 // A return from Google carries a code (or an error) in the address, even if this tab's note was lost.
@@ -306,7 +391,12 @@ function maybeTip() {
   if (U.view === 'app' && S.path && S.seen !== L.today()) { U.tip = tipToday(); S.seen = L.today(); save(); draw(true) }
 }
 
-const openTab = v => { hideToast(); U.tip = null; U.again = false; U.tab = v; draw(true) }
+const openTab = v => {
+  hideToast(); U.tip = null; U.again = false; U.tab = v; U.booked = null
+  if (v === 'mood') { U.mood = ''; U.moodGo = false }
+  draw(true)
+  if (v === 'chat') { const m = $('#main'); m.scrollTop = m.scrollHeight }
+}
 
 /* ---------- sign-up and log-in ---------- */
 // Shows errors under their boxes and moves to the first one. Returns true when there were any.
@@ -380,6 +470,23 @@ function left(id) {
     const u = f.su
     api.usernameFree(u).then(free => { if (!free && U.f.su === u) setErr('su', 'This username is already taken. Please choose another.') }, () => {})
   }
+}
+
+// Sends the conversation and shows the reply, or says why there isn't one.
+async function talk() {
+  U.chatBusy = true; U.chatErr = ''; drawChat()
+  try {
+    const r = await api.chat(U.chat.slice(-12).map(x => ({ role: x.r, content: x.t })).filter((x, i, a) => a.findIndex(y => y.role === 'user') <= i))
+    if (r.error === 'limit') { U.left = 0; U.chatErr = 'You’ve used today’s messages. Please come back tomorrow. If you need help now, call Tele‑MANAS on 14416.' }
+    else if (r.error) U.chatErr = 'Your Companion couldn’t answer that. Please try again in a moment.'
+    else { U.chat.push({ r: 'assistant', t: r.reply }); U.left = r.left }
+  } catch (e) { console.error(e); U.chatErr = NET }
+  U.chatBusy = false; drawChat()
+}
+// Redraws the chat and keeps the newest message in view.
+function drawChat() {
+  if (U.view !== 'app' || U.tab !== 'chat' || U.tip) return
+  draw(); const m = $('#main'); m.scrollTop = m.scrollHeight
 }
 
 const A = {
@@ -474,11 +581,57 @@ const A = {
   },
   async cancelJoin() { try { await api.deleteAccount(); location.reload() } catch { fail() } },
   path(v) { const first = !S.path; change(() => S.path = v); if (first) { U.tab = 'home'; maybeTip() } else toast('Your steps and questions have changed to match.') },
-  openTip() { history.pushState({ tab: 'home', i: (history.state?.i || 0) + 1 }, ''); hideToast(); U.tip = tipToday(); U.again = true; draw(true) },
+  openTip() { history.pushState({ tab: U.tab, i: (history.state?.i || 0) + 1 }, ''); hideToast(); U.tip = tipToday(); U.again = true; draw(true) },
   closeTip() { if (U.again) return history.back(); U.tip = null; draw(true) },
   // Each page change is a browser history step, so the phone's back button works too.
   tab(v) { if (v !== U.tab) history.pushState({ tab: v, i: (history.state?.i || 0) + 1 }, ''); openTab(v) },
   back() { history.state?.i > 0 ? history.back() : A.tab('home') },
+  // Picking a face. It is saved only when the user has said yes to saving moods.
+  mood(v) {
+    if (!L.MOODS.includes(v)) return
+    U.mood = v; U.moodGo = false
+    if (S.moodSave) { S.moods[L.today()] = v; save() }
+    if (v === 'unsure') return A.chatFrom('mood')
+    draw()
+    document.querySelector('.reply')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  },
+  moodGo() { U.moodGo = true; draw() },
+  // Opens the chat. Coming from "Not sure", the chat starts with that mood's message.
+  chatFrom(v) {
+    if (!U.chat.length) U.chatHello = v === 'mood' ? C.MOOD.unsure.say : C.CHAT_HELLO
+    A.tab('chat')
+  },
+  ask(v) { U.msg = v; A.send() },
+  send() {
+    const t = U.msg.trim()
+    if (U.chatBusy) return
+    if (!t) return toast('Type a message first.')
+    if (t.length > MSG_MAX) return toast(`Keep it to ${MSG_MAX} characters.`)
+    U.chat.push({ r: 'user', t }); U.msg = ''
+    if (C.CRISIS.test(t)) U.crisis = true
+    talk()
+  },
+  retry() { if (U.chat.at(-1)?.r === 'user') talk() },
+  slot(v) {
+    const [i, t] = v.split('|')
+    if (U.pick.doc !== +i) U.pick = { doc: +i }
+    U.pick.t = t; U.pick.err = ''; draw()
+  },
+  book(v) {
+    const i = +v, d = C.DOCTORS[i], p = U.pick.doc === i ? U.pick : { doc: i }
+    const err = d ? L.slotProblem(d, p.d, p.t, S.appts) : 'Pick a doctor.'
+    if (err) { U.pick = { ...p, err }; draw(); return document.querySelector('.doc[open] .err')?.scrollIntoView({ block: 'center' }) }
+    const id = 'CP-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().slice(0, 6).padStart(6, '0')
+    change(() => S.appts.push({ id, doc: i, d: p.d, t: p.t, made: L.today() }))
+    U.pick = {}; U.booked = id; draw(true)
+  },
+  booked() { U.booked = null; draw(true) },
+  unbook(v) { if (S.appts.some(a => a.id === v)) change(() => S.appts = S.appts.filter(a => a.id !== v), 'Appointment cancelled.') },
+  moodSave() {
+    if (!S.moodSave) return change(() => { S.moodSave = true; if (U.mood) S.moods[L.today()] = U.mood }, 'Your moods will be saved from now on.')
+    const had = Object.keys(S.moods).length
+    change(() => { S.moodSave = false; S.moods = {} }, had ? 'Mood saving is off, and saved moods are deleted.' : 'Mood saving is off.')
+  },
   step(v) { change(() => flip(S.done, v)) },
   q(v) { change(() => flip(S.qs, v)) },
   result() {
@@ -556,9 +709,16 @@ document.addEventListener('click', e => {
 })
 document.addEventListener('input', e => {
   const i = e.target.id
-  if (['find', 'draft', 'note', 'rl', 'rt', 'name'].includes(i)) { U[i] = e.target.value; if (i === 'find') $('#hits').innerHTML = hits() }
+  if (['find', 'draft', 'note', 'rl', 'rt', 'name', 'msg'].includes(i)) { U[i] = e.target.value; if (i === 'find') $('#hits').innerHTML = hits() }
+  // A booking date. Changing doctor starts the choice again.
+  const bd = e.target.dataset.bd
+  if (bd != null) { if (U.pick.doc !== +bd) U.pick = { doc: +bd }; U.pick.d = e.target.value; U.pick.err = ''; if (U.pick.t && L.slotProblem(C.DOCTORS[+bd], U.pick.d, U.pick.t, S.appts).includes('time has passed')) U.pick.t = ''; draw() }
 })
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'draft') A.own() })
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'draft') A.own()
+  // Enter sends a chat message; Shift+Enter starts a new line.
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'msg') { e.preventDefault(); A.send() }
+})
 document.addEventListener('input', e => {
   const t = e.target
   if (!t.matches('[data-f]')) return
