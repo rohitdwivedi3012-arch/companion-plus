@@ -318,17 +318,17 @@ input[type=file]{padding:10px 12px;cursor:pointer}
 /* the prize: balloons rise and burst into flairs while a coin flips */
 .party{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgb(6 30 26/.55);overflow:hidden}
 .party-sky{position:absolute;inset:0;pointer-events:none}
-.balloon{position:absolute;left:var(--x);bottom:-120px;width:52px;height:64px;border-radius:50% 50% 48% 48%;animation:rise 1.3s cubic-bezier(.3,.7,.4,1) var(--d) forwards,pop .25s ease-in calc(1.3s + var(--d)) forwards}
+.balloon{position:absolute;left:var(--x);bottom:-120px;width:52px;height:64px;border-radius:50% 50% 48% 48%;animation:balloon-rise 1.3s cubic-bezier(.3,.7,.4,1) var(--d) forwards,balloon-pop .25s ease-in calc(1.3s + var(--d)) forwards}
 .balloon::after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:40px;background:rgb(255 255 255/.7)}
 .b0{background:#ff6f61}.b1{background:#f5b70a}.b2{background:#4fc3a1}.b3{background:#62a8f0}.b4{background:#e889c4}
-.flair{position:absolute;left:var(--x);top:32%;width:9px;height:14px;border-radius:2px;opacity:0;animation:burst 1.4s cubic-bezier(.2,.7,.3,1) 1.35s forwards}
+.flair{position:absolute;left:var(--x);top:32%;width:9px;height:14px;border-radius:2px;opacity:0;animation:flair-burst 1.4s cubic-bezier(.2,.7,.3,1) 1.35s forwards}
 .f0{background:#ff6f61}.f1{background:#f5b70a}.f2{background:#4fc3a1}.f3{background:#62a8f0}.f4{background:#e889c4}
-.party-card{position:relative;width:min(100%,420px);padding:26px 22px 18px;border-radius:24px;background:var(--card);box-shadow:0 8px 0 var(--edge);text-align:center;animation:card-in .4s ease-out 1.2s both}
+.party-card{position:relative;width:min(100%,420px);padding:26px 22px 18px;border-radius:24px;background:var(--card);box-shadow:0 8px 0 var(--edge);text-align:center;animation:prize-in .4s ease-out 1.2s both}
 .party-card h2{margin:10px 0 6px}.party-card p{margin:0}.party-card .row{justify-content:center}
-.flip{perspective:400px}.flip .coin-svg{width:96px;height:96px;animation:flip 1.6s cubic-bezier(.2,.6,.3,1) 1.4s both}
-@keyframes rise{to{transform:translateY(calc(-68vh - 120px))}}
-@keyframes pop{to{transform:translateY(calc(-68vh - 120px)) scale(1.5);opacity:0}}
-@keyframes burst{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--tx),calc(var(--ty) + 160px)) rotate(var(--r))}}
-@keyframes card-in{from{opacity:0;transform:scale(.85)}}
-@keyframes flip{from{transform:rotateY(0)}to{transform:rotateY(1440deg)}}
+.flip{perspective:400px}.flip .coin-svg{width:96px;height:96px;animation:coin-flip 1.6s cubic-bezier(.2,.6,.3,1) 1.4s both}
+@keyframes balloon-rise{to{transform:translateY(calc(-68vh - 120px))}}
+@keyframes balloon-pop{to{transform:translateY(calc(-68vh - 120px)) scale(1.5);opacity:0}}
+@keyframes flair-burst{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--tx),calc(var(--ty) + 160px)) rotate(var(--r))}}
+@keyframes prize-in{from{opacity:0;transform:scale(.85)}}
+@keyframes coin-flip{from{transform:rotateY(0)}to{transform:rotateY(1440deg)}}
 @media(prefers-reduced-motion:reduce){.balloon,.flair{display:none}.party-card,.flip .coin-svg{animation:none}}
