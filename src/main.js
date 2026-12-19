@@ -268,8 +268,7 @@ ${card(`${field('su', 'Username', 'text', 'maxlength="20" autocomplete="username
 ${field('se', 'Email', 'email', 'maxlength="254" autocomplete="email"')}<p class="s">Only used to find your username if you forget it. Your username can’t be your email or phone number.</p>`)}
 ${card(`${field('sp', 'Password', 'password', 'maxlength="20" autocomplete="new-password"')}${rules('sp', R.passwordRules(U.f.sp, U.f.su))}${field('sp2', 'Re-enter password', 'password', 'maxlength="20" autocomplete="new-password"')}`)}
 ${card(`<h2>Security questions</h2><p class="sub">Choose ${count(o.required, 'question')} and answer ${o.required === 1 ? 'it' : 'them'}. You’ll need ${o.required === 1 ? 'this answer' : 'these answers'} if you forget your username or password. Capital letters don’t matter.</p>${qs}`)}
-${card(`<div class="li"><input type="checkbox" id="adult" data-f ${U.f.adult ? 'checked' : ''}><label for="adult">I am 18 or older</label></div>
-<div class="li"><input type="checkbox" id="agree" data-f ${U.f.agree ? 'checked' : ''}><div><label for="agree">I agree to my username, email, usage times and health entries being stored, where the person running this app can access them</label><div class="s">Other users can’t see them. You can delete your account and entries at any time.</div></div></div>${err('consent')}
+${card(`<div class="li"><input type="checkbox" id="agree" data-f ${U.f.agree ? 'checked' : ''}><div><label for="agree">I agree to my username, email, usage times and health entries being stored, where the person running this app can access them</label><div class="s">Other users can’t see them. You can delete your account and entries at any time.</div></div></div>${err('consent')}
 <button class="go wide" type="submit">Create account</button>${err('form')}`)}</form>
 <p class="also s">Already a user? ${btn('to', 'Log in', 'txt', 'signin')}</p></div>`
   },
@@ -287,7 +286,6 @@ ${field('lp', 'Password', 'password', 'maxlength="20" autocomplete="current-pass
     : `<form data-submit="savePassword" novalidate>${card(`${field('sp', 'New password', 'password', 'maxlength="20" autocomplete="new-password"')}${rules('sp', R.passwordRules(U.f.sp, U.f.fu))}${field('sp2', 'Re-enter password', 'password', 'maxlength="20" autocomplete="new-password"')}<button class="go wide" type="submit">Continue</button>${err('form')}`)}</form>`}</div>`,
   join: () => `<section class="hero"><div class="top">${brand}</div><h1>Before you start</h1><label class="f" for="name">What should we call you?</label><input id="name" maxlength="40" autocomplete="off" value="${esc(U.name)}"><p class="s">A nickname is fine. This is the name that appears in the usage report.</p></section>
 <div class="sec"><section class="card">
-<div class="li"><input type="checkbox" id="adult"><label for="adult">I am 18 or older</label></div>
 <div class="li"><input type="checkbox" id="agree"><div><label for="agree">I agree to my name, email, usage times and health entries being stored, where the person running this app can access them</label><div class="s">Other users can’t see them. You can delete your account and entries at any time.</div></div></div>
 <div class="row">${btn('join', 'Start')}${btn('cancelJoin', 'Cancel and remove my login', 'txt')}</div></section></div>`,
   path: () => `<header class="hero"><h1>Hello, ${esc(me.name)}</h1><p>Where are you right now?</p></header><div class="sec">${card(`<div class="pair">${pic('path', 'pre', media(SCENE.check, 'mint'), 'Something feels off', 'Periods, skin, hair or weight. Nobody has explained it yet.')}${pic('path', 'post', media(SCENE.visit, 'blush'), 'I’ve been told I have PCOS', 'I want to know what to do next.')}</div>`)}</div>`,
@@ -464,7 +462,7 @@ ${me.username ? `<p>You log in with the username <b>${esc(me.username)}</b>. Use
 </section><section class="card">
 <h2>Where you are</h2><div class="row">${btn('path', S.path === 'post' ? 'I’m not diagnosed yet' : 'I’ve now been diagnosed', 'alt', S.path === 'post' ? 'pre' : 'post')}</div>
 </section><section class="card"><div class="row">${btn('signout', 'Log out', 'alt')}</div></section><section class="card">
-<details><summary>Where this information comes from</summary><div class="s"><ul><li><a href="${C.URLS.guide}">2023 International PCOS Guideline</a></li><li><a href="${C.URLS.who}">World Health Organization fact sheet</a></li><li><a href="${C.URLS.nin}">Dietary Guidelines for Indians 2024, ICMR-NIN</a></li><li><a href="${C.URLS.pill}">NHS</a> and <a href="https://medlineplus.gov/druginformation.html">MedlinePlus</a> medicine pages</li><li><a href="${C.URLS.rename}">The 2026 name change, The Lancet</a></li><li><a href="${C.URLS.fertility}">Review of fertility after contraception</a></li></ul>This is a prototype. A doctor has not yet reviewed the wording.</div></details>
+<details><summary>Where this information comes from</summary><div class="s"><ul><li><a href="${C.URLS.guide}">2023 International PCOS Guideline</a></li><li><a href="${C.URLS.who}">World Health Organization fact sheet</a></li><li><a href="${C.URLS.nin}">Dietary Guidelines for Indians 2024, ICMR-NIN</a></li><li><a href="${C.URLS.pill}">NHS</a> and <a href="https://medlineplus.gov/druginformation.html">MedlinePlus</a> medicine pages</li><li><a href="${C.URLS.rename}">The 2026 name change, The Lancet</a></li><li><a href="${C.URLS.fertility}">Review of fertility after contraception</a></li></ul></div></details>
 <details><summary>Delete my account</summary><div><p>This erases your name, email, health entries and reminders for good. Your visit times stay in the report as “Deleted user”, under a number only.</p><label class="f" for="sure">Type DELETE to confirm</label><input id="sure" autocomplete="off"><div class="row">${btn('wipe', 'Delete my account', 'go danger')}</div></div></details></section></div>`,
 }
 
@@ -644,7 +642,7 @@ function live(id) {
   if (id === 'sp' && f.sp) setErr('sp')
   if (['sp', 'sp2'].includes(id) && f.sp2) setErr('sp2', f.sp2 === f.sp || (id === 'sp2' && (f.sp ?? '').startsWith(f.sp2)) ? '' : MISMATCH)
   if (/^(se|lu|lp|fm|fu|fa\d+|a\d+)$/.test(id) && f[id]) setErr(id)
-  if (['adult', 'agree'].includes(id) && f.adult && f.agree) setErr('consent')
+  if (id === 'agree' && f.agree) setErr('consent')
 }
 // Leaving a password box empty, or with a different password, says so straight away.
 function left(id) {
@@ -715,7 +713,7 @@ const A = {
       if (!R.answerOk(f['a' + i])) fe['a' + i] = f['a' + i]?.trim() ? 'Keep the answer to 60 characters.' : 'Answer can not be empty'
       if (q) answers[q] = f['a' + i] ?? ''
     }
-    if (!f.adult || !f.agree) fe.consent = 'Please tick both boxes to continue.'
+    if (!f.agree) fe.consent = 'Please tick the box to continue.'
     if (showErrors(fe)) return
     await busy(async () => {
       const r = await api.signUp({ username: f.su, email: f.se.trim(), password: f.sp, answers, adult: true, agree: true })
@@ -760,8 +758,7 @@ const A = {
   async join() {
     const name = $('#name').value.trim()
     if (!name) return toast('Add a name or nickname first.')
-    if (!$('#adult').checked) return toast('This test is only for people aged 18 or older.')
-    if (!$('#agree').checked) return toast('Please tick the second box if you agree.')
+    if (!$('#agree').checked) return toast('Please tick the box if you agree.')
     try { me = await api.join(name); U.view = 'app'; hideToast(); draw(true); track() } catch { fail() }
   },
   async cancelJoin() { try { await api.deleteAccount(); location.reload() } catch { fail() } },

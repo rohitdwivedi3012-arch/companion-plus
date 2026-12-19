@@ -166,7 +166,7 @@ export const TIPS = [
 
 /* ---------- after login: mood, videos, deals, doctors ---------- */
 export const MOOD = {
-  good: { face: '😊', label: 'Good', say: 'Good to know you are in a great mood. Let us show you some Amazon deals.' },
+  good: { face: '😊', label: 'Good', say: 'Good to know you are in a great mood. Let us show you some Amazing deals.' },
   unsure: { face: '🤔', label: 'Not sure', say: 'Is there anything we can do to help? You can chat with us.' },
   bad: { face: '😢', label: 'Bad', say: 'Let us help improve your mood. Do you want to continue?' },
 }
