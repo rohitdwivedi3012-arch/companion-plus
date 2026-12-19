@@ -8,6 +8,7 @@ import pharmacy from './photos/pharmacy.webp'
 import { JOURNEY, plus } from './art.js'
 
 export const STAY = 2500 // how long each banner stays before the next one
+export const STAY_LAST = 5000 // Start Your Journey stays longer, so the figure can finish its hops
 // Maps works out where "near me" is. The app never asks for or sees the location.
 const near = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q + ' near me')
 const BANNERS = [
@@ -39,7 +40,7 @@ export function intro(root, done) {
     slides.forEach((s, k) => { s.inert = k !== i; s.classList.toggle('on', k === i) })
     dots.forEach((d, k) => { d.toggleAttribute('aria-current', k === i); d.classList.toggle('past', k < i) })
     // The filling bar is the timer, so what you see is always what is left.
-    run = fills[i].animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: STAY, fill: 'forwards' })
+    run = fills[i].animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: i === LAST ? STAY_LAST : STAY, fill: 'forwards' })
     run.onfinish = () => i === LAST ? end() : show(i + 1)
     tune()
   }
