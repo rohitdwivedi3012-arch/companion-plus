@@ -17,7 +17,7 @@ test('US1, P5, P6: home offers the four options, then prescriptions and rewards'
 test('US2: three moods, each with a face and the message from the stories', () => {
   assert.deepEqual(L.MOODS.map(k => C.MOOD[k].label), ['Good', 'Not sure', 'Bad'])
   assert.match(C.MOOD.bad.say, /Let us help improve your mood\. Do you want to continue\?/)
-  assert.match(C.MOOD.good.say, /great mood.*Amazon deals/)
+  assert.match(C.MOOD.good.say, /great mood. Let us show you some Amazing deals\./)
   assert.match(C.MOOD.unsure.say, /anything we can do to help\? You can chat with us/)
 })
 test('US2: moods are kept only with the user’s yes', () => {

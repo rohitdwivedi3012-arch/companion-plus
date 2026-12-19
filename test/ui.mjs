@@ -43,8 +43,9 @@ try {
     await tap(t); await p.getByRole('heading', { name: h }).waitFor(); await tap('Back'); await p.getByText('Health is a state of complete').waitFor()
   }
   await tap('Secure sign on with Gmail'); await p.getByText('Before you start').waitFor()
-  await p.fill('#name', '<b>Asha</b>'); await tap('Start'); assert.match(await p.textContent('#toast'), /18/)
-  await p.check('#adult'); await p.check('#agree'); await shot('2-join'); await tap('Start')
+  await p.fill('#name', '<b>Asha</b>'); await tap('Start'); assert.match(await p.textContent('#toast'), /tick the box/)
+  assert.equal(await p.locator('#adult').count(), 0, 'no age box')
+  await p.check('#agree'); await shot('2-join'); await tap('Start')
   await p.getByText('Hello, <b>Asha</b>').waitFor(); await p.getByText('Something feels off').click()
   await p.locator('.tip').waitFor(); await shot('3-tip'); await tap('Start my day'); await p.locator('.hub').waitFor(); await cycle()
   const day0 = p.locator('.cday.today'), lit = () => day0.getAttribute('aria-pressed')
@@ -311,8 +312,8 @@ try {
   await p.selectOption('#q1', { label: 'What is your birth month?' })
   assert.equal(await p.inputValue('#su'), 'Asha2026', 'choosing a question keeps what was typed')
   await p.fill('#a0', 'Bruno'); await tap('Create account')
-  assert.equal(await err('a1'), 'Answer can not be empty'); assert.equal(await err('consent'), 'Please tick both boxes to continue.')
-  await p.fill('#a1', 'March'); await p.check('#adult'); await p.check('#agree'); await shot('13-signup'); await tap('Create account')
+  assert.equal(await err('a1'), 'Answer can not be empty'); assert.equal(await err('consent'), 'Please tick the box to continue.')
+  await p.fill('#a1', 'March'); assert.equal(await p.locator('#adult').count(), 0, 'no age box'); await p.check('#agree'); await shot('13-signup'); await tap('Create account')
   await p.getByText('Hello, Asha2026').waitFor(); await p.getByText('Something feels off').click(); await p.locator('.tip').waitFor(); await tap('Start my day')
   const logOut = async () => { await tap('Account'); await tap('Log out'); await begin(); await p.getByText('Health is a state of complete').waitFor() }
   await tap('Account'); assert.match(await p.textContent('#main'), /username Asha2026/); assert.equal(await p.locator('#newName').count(), 0, 'usernames can’t be renamed')
@@ -374,7 +375,7 @@ try {
   await p.goto(url + '?offline'); await begin(); await tap('Sign Up'); await p.locator('#q2').waitFor()
   await p.fill('#su', 'Meera2026'); await p.fill('#se', 'meera@example.com'); await p.fill('#sp', 'Sun$hine9'); await p.fill('#sp2', 'Sun$hine9')
   for (const i of [0, 1, 2]) { await p.selectOption(`#q${i}`, { index: i + 1 }); await p.fill(`#a${i}`, 'x') }
-  await p.check('#adult'); await p.check('#agree'); await tap('Create account')
+  await p.check('#agree'); await tap('Create account')
   assert.equal(await err('form'), 'Sorry for the inconvenience caused, Please come back after sometime'); assert.equal(await p.inputValue('#su'), 'Meera2026')
 
   assert.deepEqual(errors.filter(e => !/offline/.test(e)), []); console.log('UI walkthrough passed')
