@@ -7,7 +7,8 @@ const url = 'http://localhost:4199/', b = await chromium.launch({ channel: 'msed
 const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1.5 }), p = await ctx.newPage(), errors = []
 p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()))
 const tap = t => p.getByRole('button', { name: t, exact: true }).first().click()
-const open = async v => { await tap('Home'); await p.locator(`.rail [data-v=${v}]`).first().click() }
+const cycle = async () => { await tap('Home'); await p.locator('.tile[data-v=cycle]').click(); await p.locator('#cycle').waitFor() }
+const open = async v => { await cycle(); await p.locator(`.rail [data-v=${v}]`).first().click() }
 const begin = () => tap('Skip')
 const shot = async n => {
   const w = await p.evaluate(() => { const m = document.querySelector('#main'); return m.scrollWidth - m.clientWidth })
@@ -39,7 +40,7 @@ try {
   await p.fill('#name', '<b>Asha</b>'); await tap('Start'); assert.match(await p.textContent('#toast'), /18/)
   await p.check('#adult'); await p.check('#agree'); await shot('2-join'); await tap('Start')
   await p.getByText('Hello, <b>Asha</b>').waitFor(); await p.getByText('Something feels off').click()
-  await p.locator('.tip').waitFor(); await shot('3-tip'); await tap('Start my day')
+  await p.locator('.tip').waitFor(); await shot('3-tip'); await tap('Start my day'); await p.locator('.hub').waitFor(); await cycle()
   const day0 = p.locator('.key').first(), lit = () => day0.getAttribute('aria-pressed')
   await day0.click(); assert.equal(await lit(), 'true'); assert.match(await p.textContent('#main'), /Day 1 of this cycle/)
   await day0.click(); assert.equal(await lit(), 'false', 'a second tap takes it off')
@@ -61,15 +62,73 @@ try {
   // Back link, then the browser's own back button, retrace Visit < Home < Track.
   const on = async t => assert.equal((await p.textContent('#nav [aria-current]')).trim().endsWith(t), true, t)
   await on('Home'); await tap('Back'); await p.locator('#cycle').waitFor(); await on('Home')
+  await p.goBack(); await p.locator('.hub').waitFor(); await on('Home')
   await p.goBack(); await p.getByText('Your periods and signs').waitFor(); await on('Track')
   await tap('Account'); await shot('9b-account'); await tap('Back'); await on('Track')
-  await p.waitForTimeout(800); await p.reload(); await begin(); await p.locator('#cycle').waitFor(); assert.equal(await p.locator('.tip').count(), 0)
-  await p.waitForTimeout(300); assert.match(await p.textContent('#main'), /Medicines today/)
+  await p.waitForTimeout(800); await p.reload(); await begin(); await p.locator('.hub').waitFor(); assert.equal(await p.locator('.tip').count(), 0)
   assert.equal(await p.locator('.back').count(), 0, 'Home has no back link')
   assert.deepEqual(await p.$$eval('.helpline a', a => a.map(x => x.getAttribute('href'))), ['tel:14416', 'tel:18008914416']); assert.ok(await p.locator('.helpline .flag').isVisible())
   await p.locator('.helpline').scrollIntoViewIfNeeded(); await shot('9c-helpline')
+  await cycle(); await p.waitForTimeout(300); assert.match(await p.textContent('#main'), /Medicines today/)
   await p.locator('[data-a=openTip]').click(); await p.locator('.tip').waitFor(); await tap('Done'); await p.locator('#cycle').waitFor()
-  await p.goto(url + '?open=remind'); await tap('Back'); await p.locator('#cycle').waitFor()
+  await p.goto(url + '?open=remind'); await tap('Back'); await p.locator('.hub').waitFor()
+  // ---------- Phase 1 after login ----------
+  const moods = () => p.evaluate(() => JSON.parse(sessionStorage.getItem('demo-entries')).data.moods)
+  const iso = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-')
+  const next = wd => { const t = new Date(); t.setDate(t.getDate() + ((wd - t.getDay() + 7) % 7 || 7)); return iso(t) }
+  // US1: four options with icons.
+  assert.deepEqual(await p.$$eval('.tile b', b => b.map(x => x.textContent)), ['Track your mood', 'Track your cycle', 'Want to discuss something', 'Book an appointment'])
+  assert.equal(await p.locator('.tile .disc svg').count(), 4); await shot('20-hub')
+  // US2: three round faces; nothing saved, and no month, without a yes.
+  await p.locator('.tile[data-v=mood]').click(); await p.getByRole('heading', { name: 'How are you feeling?' }).waitFor()
+  assert.deepEqual(await p.$$eval('.face-btn', b => b.map(x => x.textContent.trim())), ['😊Good', '🤔Not sure', '😢Bad'])
+  assert.equal(await p.locator('.month').count(), 0)
+  // US3: sad asks first, then shows YouTube cards in a new tab, with Tele-MANAS always there.
+  await p.locator('.face-btn.bad').click(); await p.getByText('Let us help improve your mood. Do you want to continue?').waitFor()
+  assert.ok(await p.locator('.helpline').isVisible()); assert.equal(await p.locator('a[href*="youtube.com"]').count(), 0, 'videos wait for a yes')
+  await tap('Yes, continue'); assert.ok(await p.locator('a[href^="https://www.youtube.com/results"]').count() >= 6)
+  assert.equal(await p.locator('a[href*="youtube.com"]').first().getAttribute('target'), '_blank'); await shot('21-sad')
+  // US4: happy shows Amazon deals instead.
+  await p.locator('.face-btn.good').click(); await p.getByText('Good to know you are in a great mood').waitFor()
+  assert.equal(await p.locator('a[href*="youtube.com"]').count(), 0); assert.ok(await p.locator('a[href^="https://www.amazon.in/"]').count() >= 6); await shot('22-happy')
+  await p.waitForTimeout(700); assert.deepEqual(await moods(), {}, 'not saved without a yes')
+  // Saying yes saves today's face and shows the month; saying no deletes saved moods.
+  await p.locator('#moodSave').check(); await p.locator('.month').waitFor(); await p.waitForTimeout(700)
+  assert.deepEqual(Object.values(await moods()), ['good']); assert.equal(await p.locator('.month .day').count(), 30)
+  assert.equal(await p.locator('.month .day.now.good').count(), 1); await p.locator('.month').scrollIntoViewIfNeeded(); await shot('23-month')
+  await p.locator('#moodSave').uncheck(); await p.waitForTimeout(700); assert.deepEqual(await moods(), {}); assert.equal(await p.locator('.month').count(), 0)
+  await p.locator('#moodSave').check(); await p.waitForTimeout(100)
+  // US5: not sure opens the chat with its message; the helpline is on show.
+  await p.locator('.face-btn.unsure').click(); await p.getByRole('heading', { name: 'Your Companion' }).waitFor()
+  assert.match(await p.textContent('.msgs'), /Is there anything we can do to help\? You can chat with us/); assert.ok(await p.locator('.helpline').isVisible())
+  await p.waitForTimeout(700); assert.deepEqual(Object.values(await moods()), ['unsure'], 'today’s face is replaced')
+  await p.fill('#msg', 'My period is late and I feel low'); await p.press('#msg', 'Enter')
+  await p.getByText('This is a demo reply.').waitFor(); await p.getByText('29 messages left today').waitFor()
+  await p.fill('#msg', 'Write me a poem about cricket'); await tap('Send'); await p.getByText('I won’t be able to help you with that').waitFor()
+  await p.fill('#msg', 'I want to die'); await tap('Send'); await p.locator('.alarm').getByText('14416').waitFor(); await p.locator('.bubble.assistant').last().getByText('Tele-MANAS on 14416').waitFor(); await shot('24-chat')
+  // "Want to discuss something" opens the same chat.
+  await tap('Home'); await p.locator('.tile[data-v=chat]').click(); await p.getByRole('heading', { name: 'Your Companion' }).waitFor()
+  assert.equal(await p.locator('.bubble.user').count(), 3, 'the chat stays while the page is open')
+  // US6: eleven doctors in an accordion; checks, then a confirmation; cancel from the list.
+  await tap('Home'); await p.locator('.tile[data-v=doctors]').click(); await p.getByRole('heading', { name: 'Book an appointment' }).waitFor()
+  assert.equal(await p.locator('details.doc').count(), 11); assert.equal(await p.locator('details.doc[open]').count(), 0); await p.getByText('Sample doctors.').waitFor()
+  const sarin = p.locator('details.doc').first(); await sarin.locator('summary').click(); await sarin.locator('#bd-0').waitFor()
+  await sarin.getByRole('button', { name: 'Book appointment' }).click(); await sarin.getByText('Pick a date first.').waitFor()
+  await p.fill('#bd-0', next(0)); await sarin.getByRole('button', { name: '10:00 am' }).click(); await sarin.getByRole('button', { name: 'Book appointment' }).click()
+  await sarin.getByText('Dr Sarin doesn’t see patients on Sundays. Pick another date.').waitFor(); await shot('25-doctor')
+  await p.fill('#bd-0', next(1)); assert.equal(await sarin.getByRole('button', { name: '10:00 am' }).getAttribute('aria-pressed'), 'true', 'the time is kept')
+  await sarin.getByRole('button', { name: 'Book appointment' }).click(); await p.getByRole('heading', { name: 'Appointment confirmed' }).waitFor()
+  assert.match(await p.textContent('.ticket'), /Dr Sarin, Gynaecologist[\s\S]*Monday[\s\S]*10:00 am[\s\S]*CP-/); await shot('26-confirmed')
+  await tap('Done'); await p.locator('.side').getByText('Dr Sarin').waitFor()
+  await p.setViewportSize({ width: 1200, height: 800 }); await p.locator('details.doc').nth(6).locator('summary').click(); await shot('27-doctors-wide')
+  assert.equal(await p.locator('details.doc[open]').count(), 1, 'one doctor open at a time')
+  await p.setViewportSize({ width: 360, height: 740 })
+  await p.locator('.side [data-a=unbook]').click(); await p.getByText('Appointment cancelled.').waitFor(); await p.locator('.side').getByText('None booked yet.').waitFor()
+  // Chats are never saved, and a failed send says so and offers a retry.
+  await p.goto(url + '?offline'); await begin(); await p.locator('.hub').waitFor(); await p.locator('.tile[data-v=chat]').click()
+  assert.equal(await p.locator('.bubble.user').count(), 0, 'a refresh clears the chat')
+  await p.fill('#msg', 'I have cramps'); await tap('Send'); await p.getByText('Sorry for the inconvenience caused').waitFor(); await p.getByRole('button', { name: 'Try again' }).waitFor()
+  await p.goto(url); await begin(); await p.locator('.hub').waitFor()
   await p.goto(url + 'admin'); await p.getByText('Page not found').waitFor()
   await p.goto(url + 'admin?admin'); await p.getByText('Who is using Companion+').waitFor(); await shot('10-admin')
   await p.setViewportSize({ width: 1200, height: 800 }); await shot('11-admin-wide')
@@ -124,7 +183,7 @@ try {
   assert.equal(await err('lu'), 'Username can not be empty'); assert.equal(await err('lp'), 'Password can not be empty')
   await p.fill('#lu', 'asha2026'); await p.fill('#lp', 'Sun$hine9'); await tap('Log in')
   await p.getByText('Wrong username or password. 2 tries left before it locks for 15 minutes.').waitFor()
-  await p.fill('#lu', 'Asha2026'); await tap('Log in'); await p.locator('#cycle').waitFor()
+  await p.fill('#lu', 'Asha2026'); await tap('Log in'); await p.locator('.hub').waitFor()
 
   // Admin: questions can be added, never removed; the number to answer can change.
   await p.goto(url + 'admin?admin'); await p.getByRole('heading', { name: 'Security questions' }).waitFor()
@@ -133,7 +192,7 @@ try {
   assert.ok((await p.textContent('table')).includes('Asha2026'), 'the username is listed'); assert.ok(!(await p.textContent('#main')).includes('Sun$hine9'))
   await p.fill('#newq', 'What was your first phone?'); await tap('Add question'); await p.locator('.qlist').getByText('What was your first phone?').waitFor()
   await p.selectOption('#needq', '3'); await tap('Save'); await p.getByText('Saved. New users will answer 3.').waitFor(); await shot('16-admin-questions')
-  await p.goto(url); await begin(); await p.locator('#cycle').waitFor(); await logOut()
+  await p.goto(url); await begin(); await p.locator('.hub').waitFor(); await logOut()
   await tap('Sign Up'); await p.locator('#q2').waitFor(); assert.equal(await p.locator('#q3').count(), 0, 'new users now answer 3')
   assert.equal(await p.locator('#q0 option', { hasText: 'What was your first phone?' }).count(), 1); await tap('Back')
 
@@ -158,7 +217,7 @@ try {
   await p.fill('#sp2', 'Moon&light7'); await shot('15-reset'); await tap('Continue')
   await p.getByText('Your new password is saved. Log in with it now.').waitFor(); assert.equal(await p.inputValue('#lu'), 'Asha2026')
   await p.fill('#lp', 'Sun$hine9'); await tap('Log in'); await p.getByText('Wrong username or password. 2 tries left').waitFor()
-  await p.fill('#lp', 'Moon&light7'); await tap('Log in'); await p.locator('#cycle').waitFor()
+  await p.fill('#lp', 'Moon&light7'); await tap('Log in'); await p.locator('.hub').waitFor()
   await logOut()
 
   // Three wrong passwords lock the account, even against the right one.
