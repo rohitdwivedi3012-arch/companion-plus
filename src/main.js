@@ -1036,5 +1036,10 @@ document.addEventListener('visibilitychange', async () => {
 addEventListener('popstate', e => { if (U.view === 'app' && e.state?.tab) openTab(e.state.tab) })
 addEventListener('online', flush)
 addEventListener('beforeunload', e => { if (dirty) { flush(); e.preventDefault() } })
+// Older phone browsers without dvh: size the app to the visible screen, and again when it changes.
+if (!CSS.supports('height', '100dvh')) {
+  const fit = () => document.documentElement.style.setProperty('--app-h', `${Math.round(visualViewport?.height ?? innerHeight)}px`)
+  fit(); addEventListener('resize', fit); visualViewport?.addEventListener('resize', fit)
+}
 if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.MODE !== 'demo') navigator.serviceWorker.register('/sw.js')
 start()
