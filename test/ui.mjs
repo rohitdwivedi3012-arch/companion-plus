@@ -77,6 +77,12 @@ try {
   assert.equal(await p.locator('.back').count(), 0, 'Home has no back link')
   assert.deepEqual(await p.$$eval('.helpline a', a => a.map(x => x.getAttribute('href'))), ['tel:14416', 'tel:18008914416']); assert.ok(await p.locator('.helpline .flag').isVisible())
   await p.locator('.helpline').scrollIntoViewIfNeeded(); await shot('9c-helpline')
+  // A phone with its address bar showing: the page's "100%" is taller than what can be seen. The app must
+  // still fit the visible screen, so the Tele-MANAS card at the end scrolls fully above the bottom bar.
+  await p.evaluate(() => { document.documentElement.style.height = (innerHeight + 56) + 'px'; document.body.style.height = '100%' })
+  const fits = await p.evaluate(() => { const m = document.querySelector('main'); m.scrollTop = 1e6; return { app: document.querySelector('#app').getBoundingClientRect().bottom, help: document.querySelector('.helpline').getBoundingClientRect().bottom, bar: document.querySelector('nav').getBoundingClientRect().top, screen: innerHeight } })
+  assert.ok(fits.app <= fits.screen && fits.help <= fits.bar, `the end of Home is reachable: ${JSON.stringify(fits)}`)
+  await p.evaluate(() => { document.documentElement.style.height = ''; document.body.style.height = '' })
   await cycle(); await p.waitForTimeout(300); assert.match(await p.textContent('#main'), /Medicines taken today[\s\S]*From your reminders/)
   await p.locator('[data-a=openTip]').click(); await p.locator('.tip').waitFor(); await tap('Done'); await p.locator('#cycle').waitFor()
   await p.goto(url + '?open=remind'); await tap('Back'); await p.locator('.hub').waitFor()
