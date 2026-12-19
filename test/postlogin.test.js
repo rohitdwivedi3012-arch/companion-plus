@@ -111,3 +111,23 @@ test('P2-4: the expert message, and booking shows the doctors for periods and ho
   const cycleDocs = C.DOCTORS.filter(d => C.CYCLE_DOCTORS.includes(d.spec)).map(d => d.name)
   assert.deepEqual(cycleDocs, ['Dr Sarin', 'Dr Sohan', 'Dr Himanshi', 'Dr Keerthi', 'Dr Sonam', 'Dr Aparimay'])
 })
+
+// ---------- Phase 4: booking ----------
+test('P4-1 and P4-4: upcoming soonest first, past latest first, earlier today counts as past', () => {
+  const now = new Date(2026, 11, 21, 12, 0), a = (id, d, t) => ({ id, doc: 0, d, t })
+  const { soon, past } = L.splitAppts([a('x', '2026-12-28', '10:00'), a('y', '2026-12-21', '11:00'), a('z', '2026-12-21', '16:00'), a('w', '2026-11-02', '10:00')], now)
+  assert.deepEqual(soon.map(x => x.id), ['z', 'x']); assert.deepEqual(past.map(x => x.id), ['y', 'w'])
+})
+test('P4-2: the calendar file has the doctor, local time, 30 minutes and an alert an hour before', () => {
+  const f = L.ics({ id: 'CP-ABC123', d: '2026-12-21', t: '17:30' }, { name: 'Dr Sarin', spec: 'Gynaecologist', place: 'Andheri West, Mumbai', fee: 800 }, new Date(Date.UTC(2026, 11, 19, 9, 0)))
+  for (const line of ['BEGIN:VCALENDAR', 'UID:CP-ABC123@companionplus', 'DTSTAMP:20261219T090000Z', 'DTSTART:20261221T173000', 'DTEND:20261221T180000',
+    'SUMMARY:Appointment with Dr Sarin (Gynaecologist)', 'LOCATION:Andheri West\\, Mumbai', 'TRIGGER:-PT1H', 'END:VCALENDAR']) assert.ok(f.split('\r\n').includes(line), line)
+  assert.ok(f.endsWith('\r\n'))
+  assert.equal(L.ics({ id: 'x', d: '2026-12-21', t: '23:45' }, { name: 'D', spec: 'S', place: 'P', fee: 1 }).match(/DTEND:(\S+)/)[1], '20261222T001500', 'an end after midnight moves to the next day')
+})
+test('P4-3: changing ignores the appointment being changed when checking for clashes', () => {
+  const doc = { name: 'Dr Sarin', days: [1, 2, 3, 4, 5, 6] }, now = new Date(2026, 11, 19, 9, 0)
+  const mine = [{ id: 'CP-1', d: '2026-12-21', t: '10:00' }]
+  assert.match(L.slotProblem(doc, '2026-12-21', '10:00', mine, now), /already/)
+  assert.equal(L.slotProblem(doc, '2026-12-21', '10:00', mine.filter(a => a.id !== 'CP-1'), now), '')
+})

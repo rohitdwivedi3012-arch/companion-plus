@@ -2,6 +2,7 @@
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 const out = process.argv[2], srv = await preview({ build: { outDir: 'dist-demo' }, preview: { port: 4199 } })
 const url = 'http://localhost:4199/', b = await chromium.launch({ channel: 'msedge' })
 const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1.5 }), p = await ctx.newPage(), errors = []
@@ -120,14 +121,37 @@ try {
   await p.fill('#bd-0', next(1)); assert.equal(await sarin.getByRole('button', { name: '10:00 am' }).getAttribute('aria-pressed'), 'true', 'the time is kept')
   await sarin.getByRole('button', { name: 'Book appointment' }).click(); await p.getByRole('heading', { name: 'Appointment confirmed' }).waitFor()
   assert.match(await p.textContent('.ticket'), /Dr Sarin, Gynaecologist[\s\S]*Monday[\s\S]*10:00 am[\s\S]*CP-/); await shot('26-confirmed')
+  // P4-2: the confirmation saves a calendar file for this appointment.
+  const [file] = await Promise.all([p.waitForEvent('download'), tap('Add to my calendar')])
+  assert.match(file.suggestedFilename(), /^appointment-CP-\w+\.ics$/)
+  const cal = readFileSync(await file.path(), 'utf8'); assert.match(cal, /BEGIN:VEVENT[\s\S]*DTSTART:\d{8}T100000[\s\S]*SUMMARY:Appointment with Dr Sarin \(Gynaecologist\)[\s\S]*TRIGGER:-PT1H/)
   await tap('Done'); await p.locator('.side').getByText('Dr Sarin').waitFor()
+  // P4-5: with something booked, the appointments come before the doctor list.
+  assert.equal(await p.locator('.side .card h2').first().textContent(), 'Your appointments'); await shot('29-booked-phone')
+  // P4-1: Home shows the next appointment on the tile.
+  await tap('Home'); assert.match(await p.locator('.tile[data-v=doctors]').textContent(), /Next: Dr Sarin · Mon \d+ \w+, 10:00 am/); await shot('29b-hub-next')
+  await p.locator('.tile[data-v=doctors]').click(); await p.locator('.side').getByText('Dr Sarin').waitFor()
+  // P4-3: Change opens Dr Sarin with the booking filled in; the new time replaces the old one.
+  await p.locator('.side [data-a=change]').click(); await sarin.getByText('Changing your appointment').waitFor()
+  assert.equal(await sarin.getByRole('button', { name: '10:00 am' }).getAttribute('aria-pressed'), 'true')
+  await sarin.getByRole('button', { name: '11:00 am' }).click(); await sarin.getByRole('button', { name: 'Book the new time' }).click()
+  await p.getByRole('heading', { name: 'Appointment changed' }).waitFor(); await tap('Done')
+  assert.equal(await p.locator('.side .appt').count(), 1, 'the old time is gone'); assert.match(await p.textContent('.side .appt'), /11:00 am/)
   await p.setViewportSize({ width: 1200, height: 800 }); await p.locator('details.doc').nth(6).locator('summary').click(); await shot('27-doctors-wide')
   assert.equal(await p.locator('details.doc[open]').count(), 1, 'one doctor open at a time')
   await p.setViewportSize({ width: 360, height: 740 })
   await p.locator('.side [data-a=unbook]').click(); await p.getByText('Appointment cancelled.').waitFor(); await p.locator('.side').getByText('None booked yet.').waitFor()
+  // P4-4: past appointments are listed on their own, without Change or Cancel. (Let the last save finish first.)
+  await p.waitForTimeout(800); await p.evaluate(() => { const e = JSON.parse(sessionStorage.getItem('demo-entries')); e.data.appts = [{ id: 'CP-PAST01', doc: 2, d: '2026-01-15', t: '11:00' }]; e.rev++; sessionStorage.setItem('demo-entries', JSON.stringify(e)) })
+  await p.goto(url); await begin(); await p.locator('.hub').waitFor(); assert.doesNotMatch(await p.locator('.tile[data-v=doctors]').textContent(), /Next:/)
+  await p.locator('.tile[data-v=doctors]').click(); await p.getByText('Past appointments (1)').click()
+  await p.locator('.side').getByText('Dr Himanshi').waitFor(); assert.equal(await p.locator('.side [data-a=change]').count(), 0)
   // Chats are never saved, and a failed send says so and offers a retry.
   await p.goto(url + '?offline'); await begin(); await p.locator('.hub').waitFor(); await p.locator('.tile[data-v=chat]').click()
   assert.equal(await p.locator('.bubble.user').count(), 0, 'a refresh clears the chat')
+  // P3-1: from "Want to discuss something", the chat opens with its own greeting and the same rules.
+  assert.match(await p.textContent('.msgs'), /What would you like to talk about today\?/); assert.ok(await p.locator('.helpline').isVisible())
+  assert.equal(await p.locator('.starts button').count(), 4, 'suggestions to start'); await shot('28-discuss')
   await p.fill('#msg', 'I have cramps'); await tap('Send'); await p.getByText('Sorry for the inconvenience caused').waitFor(); await p.getByRole('button', { name: 'Try again' }).waitFor()
   await p.goto(url); await begin(); await p.locator('.hub').waitFor()
 
