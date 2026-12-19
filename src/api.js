@@ -80,6 +80,10 @@ export const api = {
     await sb.auth.signOut({ scope: 'local' }).catch(() => {})
   },
   report: async () => ok(await sb.rpc('admin_report')),
+  // Phase 5: coins and gifts. The database checks every claim and order.
+  rewards: async () => ok(await sb.rpc('rewards')),
+  claim: async what => ok(await sb.rpc('claim_reward', { what })),
+  redeem: async o => ok(await sb.rpc('redeem', { gift: o.item, gift_size: o.size || null, full_name: o.name, flat_no: o.flat, area: o.locality, district_name: o.district, pin_code: o.pin })),
 
   pushSupported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!VAPID,
   async sub() { return (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription() ?? null },

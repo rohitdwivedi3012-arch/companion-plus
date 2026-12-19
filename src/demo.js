@@ -1,8 +1,11 @@
 // Stand-in for api.js used by `npm run demo` and the browser tests. Nothing leaves the page.
 // It is left out of the production build.
+import * as L from './logic.js'
 import { usernameRules, passwordRules, passes, normAnswer } from '../supabase/functions/_shared/rules.js'
 const get = (k, d) => JSON.parse(sessionStorage.getItem('demo-' + k) ?? 'null') ?? d
 const put = (k, v) => sessionStorage.setItem('demo-' + k, JSON.stringify(v))
+const GIFTS = [['mug', 'Coffee mug', 'A ceramic mug for your morning chai or coffee.'], ['watch', 'Wrist watch', 'A slim watch with a soft strap.'],
+  ['chocolates', 'Chocolate hamper', 'A box of assorted chocolates.'], ['apparel', 'Cotton T-shirt', 'A soft cotton T-shirt in your size.']]
 const ago = d => new Date(Date.now() - d * 864e5).toISOString()
 
 // Username accounts, kept the way the database keeps them: lockouts, every saved answer must match.
@@ -81,7 +84,7 @@ export const api = {
   async setReminder(id, r) { put('rem', get('rem', []).map(x => x.id === id ? { ...x, ...r } : x)) },
   async dropReminder(id) { put('rem', get('rem', []).filter(x => x.id !== id)) },
   async ping() { put('pings', get('pings', 0) + 1) },
-  async deleteAccount() { const u = get('profile', {})?.username; put('accounts', accounts().filter(a => a.username !== u)); for (const k of ['user', 'profile', 'entries', 'rem', 'push']) sessionStorage.removeItem('demo-' + k) },
+  async deleteAccount() { const u = get('profile', {})?.username; put('accounts', accounts().filter(a => a.username !== u)); for (const k of ['user', 'profile', 'entries', 'rem', 'push', 'claims', 'orders']) sessionStorage.removeItem('demo-' + k) },
   async report() {
     if (!new URLSearchParams(location.search).has('admin')) throw { code: '42501' }
     const m = [[4, 'Sample Asha', 'Active', 9, 0.02, 6, 2840], [3, 'Sample Meera', 'Active', 12, 2, 4, 1310], [2, 'Sample Kavya', 'Dropped user', 50, 35, 2, 420], [1, null, 'Deleted user', null, 30, 3, 900]]
@@ -91,6 +94,29 @@ export const api = {
       questions: questions(), required: get('required', 2),
       visits: m.flatMap(([no, name, , , l, n, s]) => Array.from({ length: n }, (_, i) => ({ no, name, started: ago(l + i * 1.3), seconds: Math.round(s / n) }))).sort((a, b) => a.started < b.started ? 1 : -1),
     }
+  },
+  // Rewards with the database's rules: the activity must be in the saved entries, once a month each.
+  async rewards() {
+    const m = L.lastMonths(1)[0], claims = get('claims', []), orders = get('orders', []), stock = get('stock', { mug: 40, watch: 0, chocolates: 30, apparel: 25 })
+    return { coins: claims.length * 10 - orders.length * 50, month: m, earned: claims.filter(c => c.month === m).map(c => c.kind).sort(),
+      items: GIFTS.map(([id, name, about]) => ({ id, name, about, available: stock[id] > 0 })), orders: [...orders].reverse() }
+  },
+  async claim(what) {
+    if (new URLSearchParams(location.search).has('offline')) throw new Error('offline')
+    const m = L.lastMonths(1)[0], claims = get('claims', []), S = L.clean(get('entries', null)?.data)
+    if (!['period', 'three', 'appt'].includes(what)) throw new Error('unknown reward')
+    const ok = L.rewardKinds(S).includes(what) && !claims.some(c => c.kind === what && c.month === m)
+    if (ok) put('claims', [...claims, { kind: what, month: m }])
+    return { awarded: ok, coins: (await this.rewards()).coins }
+  },
+  async redeem(o) {
+    const r = await this.rewards(), stock = get('stock', { mug: 40, watch: 0, chocolates: 30, apparel: 25 })
+    if (r.coins < 50) return { error: 'coins' }
+    if (!(stock[o.item] > 0)) return { error: 'unavailable' }
+    const ref = 'GF-' + crypto.randomUUID().slice(0, 6).toUpperCase()
+    stock[o.item]--; put('stock', stock)
+    put('orders', [...get('orders', []), { ref, item: o.item, size: o.size || null, status: 'Placed', at: new Date().toISOString() }])
+    return { ref, coins: r.coins - 50 }
   },
   // A pretend Companion with the same rules as the real one: health topics only, 30 messages a day.
   async chat(messages) {

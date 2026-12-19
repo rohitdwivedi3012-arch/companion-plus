@@ -6,6 +6,7 @@ import * as C from './content.js'
 import * as L from './logic.js'
 import { ART, FLAG, SCENE, board, plus } from './art.js'
 import { intro } from './intro.js'
+import { files } from './files.js'
 import * as R from '../supabase/functions/_shared/rules.js'
 
 const { api } = import.meta.env.MODE === 'demo' ? await import('./demo.js') : await import('./api.js')
@@ -21,7 +22,12 @@ const U = { view: 'loading', tab: 'home', draft: '', find: '', sym: [], note: ''
   // After login: today's face, the chat (never saved), and the booking being made.
   mood: '', moodGo: false, chat: [], chatHello: '', chatBusy: false, chatErr: '', left: null, msg: '', crisis: false, pick: {}, booked: null, changed: false,
   // Phase 2: the month shown on the cycle calendar ('' is this month) and the booking page's filter.
-  cal: '', docFilter: '' }
+  cal: '', docFilter: '',
+  // Phase 5: coins (undefined while loading, null if they didn't load), the gift being ordered and its form.
+  rw: undefined, gift: '', o: {}, oe: {}, ordering: false, ordered: null,
+  // Phase 6: the prescriptions on this device (undefined while loading, null if the browser refused), the
+  // file being added, and the one open in the viewer. Phase 7: the medicine being added.
+  rx: undefined, rxNew: null, rxErr: '', rxd: '', rxv: '', rxSee: '', medN: '', medT: '' }
 
 /* ---------- saving ---------- */
 let dirty = false, saving = false, timer
@@ -116,6 +122,17 @@ ${has ? `<p class="logged" role="status">${BADGE_TICK}${m === thisMonth() ? `You
 }
 // Opens Google Calendar in a new tab with the appointment filled in; the user taps Save there.
 const gcalLink = (a, d, label, c) => `<a class="${c}" href="${esc(L.gcal(a, d, Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'))}" target="_blank" rel="noopener noreferrer">${label}<span class="vh"> (opens in a new tab)</span></a>`
+const LOCK = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6zM9 11V8a3 3 0 0 1 6 0v3M12 15v2"/></svg>'
+const PDF_ICON = '<svg class="pdf" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/><text x="12" y="17" text-anchor="middle">PDF</text></svg>'
+const COIN = '<svg class="coin-svg" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#f5b70a" stroke="#b97f00" stroke-width="3"/><circle cx="24" cy="24" r="14.5" fill="none" stroke="#fff1b8" stroke-width="2"/><path d="M24 14.5l2.7 5.7 6.2.7-4.6 4.2 1.3 6.1-5.6-3.2-5.6 3.2 1.3-6.1-4.6-4.2 6.2-.7z" fill="#fff1b8"/></svg>'
+const ICON = d => `<svg class="gift-art" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`
+const GIFT_ART = {
+  mug: ICON('M5 8h10v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM15 10h1.5a2.5 2.5 0 0 1 0 5H15M8 3c-1 1.5 1 2.5 0 4M12 3c-1 1.5 1 2.5 0 4'),
+  watch: ICON('M9 3h6l1 4H8zM8 17l1 4h6l1-4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 9.5V12l1.8 1.2'),
+  chocolates: ICON('M3 9h18v11H3zM3 9l3-4h12l3 4M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01M16 16.5h.01'),
+  apparel: ICON('M8 4L3 7l2 4 3-1v10h8V10l3 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 5.5 8 4z'),
+}
+let rxUrls = {}
 const CAL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>'
 const BADGE_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'
 // P2-3 and P2-4: this month and the 3 before, then the average gap and what it means.
@@ -136,8 +153,50 @@ const HUB = [
   ['cycle', 'Track your cycle', 'Log periods and see your day', 'M12 3C9.5 7.5 6 10.5 6 15a6 6 0 0 0 12 0c0-4.5-3.5-7.5-6-12zM9.5 15.5a2.5 2.5 0 0 0 2.5 2.5', 'blush'],
   ['chat', 'Want to discuss something', 'Chat with Your Companion', 'M4 5h11v8H8l-4 3zM15 9h5v8h-1v3l-3-3h-5v-4', 'mint'],
   ['doctors', 'Book an appointment', 'Pick a doctor and a time', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4', 'sky'],
+  ['rx', 'Your prescriptions', 'Kept only on this phone', 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5', 'blush'],
+  ['rewards', 'Rewards', 'Earn coins, get a gift', 'M4 9h16v4H4zM6 13h12v8H6zM12 9v12M12 9C10 5 6.5 5 6.5 7.2S10 9 12 9zM12 9c2-4 5.5-4 5.5-1.8S14 9 12 9z', 'sun'],
 ]
+// The line under a Home tile: the next appointment, the coins, or how many prescriptions are saved.
+const tileSub = (v, sub) => v === 'doctors' && nextAppt() ? nextAppt()
+  : v === 'rewards' && U.rw ? `${count(U.rw.coins, 'coin')}${U.rw.coins >= L.GIFT ? ' · Choose a gift' : ''}`
+  : v === 'rx' && U.rx?.length ? `${count(U.rx.length, 'prescription')} on this phone` : sub
 const MSG_MAX = 1000
+// Phase 6: the next appointment as a reminder on Home, opened for its details.
+function followUp() {
+  const a = appts().soon[0]
+  if (!a) return ''
+  const d = C.DOCTORS[a.doc], t = L.today(), tmr = L.iso(new Date(Date.now() + 864e5))
+  const when = a.d === t ? 'today' : a.d === tmr ? 'tomorrow' : `on ${shortDate(a.d)}`
+  return card(`<details class="follow"><summary><span class="disc sky" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg></span><span class="who"><b>Your appointment ${when}</b><small>${d.name} · ${L.clock(a.t)}</small></span></summary><div>
+<dl class="facts"><dt>Doctor</dt><dd>${d.name}, ${d.spec}</dd><dt>Date</dt><dd>${longDate(a.d)}</dd><dt>Time</dt><dd>${L.clock(a.t)}</dd><dt>Clinic</dt><dd>${d.place}</dd><dt>Fee</dt><dd>₹${d.fee}, paid at the clinic</dd><dt>Booking reference</dt><dd>${a.id}</dd></dl>
+<div class="row">${gcalLink(a, d, 'Add to Google Calendar', 'txt')}${btn('tab', 'See your appointments', 'txt', 'doctors')}${btn('tab', 'Your prescriptions', 'txt', 'rx')}</div></div></details>`, 'follow-card')
+}
+// Phase 7: medicines taken today, with a reminder when none have been taken.
+const nowHM = () => { const n = new Date(); return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}` }
+function medsCard(ticks) {
+  const d = L.today(), m = L.medsDue(rems, S.taken, S.meds), list = S.meds[d] || []
+  const week = L.iso(new Date(Date.now() - 7 * 864e5)), takes = m.due > 0 || Object.keys(S.meds).some(k => k >= week && k < d)
+  const names = [...new Set([...rems.map(r => r.label), ...C.MEDS.map(x => x.n.split(' (')[0])])]
+  const warn = !m.any ? `<div class="expert" role="status"><p><b>${takes ? 'You haven’t taken your medicines today.' : 'No medicines logged today.'}</b></p><p>${m.due ? 'Tick each one below when you take it.' : 'Add each medicine below when you take it, so you don’t miss a dose.'}</p></div>`
+    : m.late.length ? `<div class="expert" role="status"><p><b>Not taken yet today: ${m.late.map(r => `${esc(r.label)} (${L.clock(r.at)})`).join(', ')}</b></p></div>` : ''
+  return `<h2>Medicines taken today</h2><p class="sub">Add each medicine when you take it, with the time.</p>${warn}
+${ticks ? `<h3>From your reminders</h3>${ticks}` : ''}
+${list.length ? `<h3>Added today</h3>${list.map((x, i) => `<div class="li"><div><b>${esc(x.n)}</b><div class="s">Taken at ${L.clock(x.t)}</div></div>${btn('unmed', 'Remove', 'txt', i)}</div>`).join('')}` : ''}
+<form class="med-add" data-submit="med" novalidate><div class="two"><div><label class="f" for="medN">Medicine</label><input id="medN" list="medlist" maxlength="60" autocomplete="off" value="${esc(U.medN)}"></div><div><label class="f" for="medT">Time taken</label><input type="time" id="medT" value="${U.medT || nowHM()}"></div></div>
+<datalist id="medlist">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist><button class="alt">Add medicine</button></form>`
+}
+// Phase 5: the gift order form.
+function orderForm(g, coins) {
+  if (!g) return ''
+  const e = U.oe, o = U.o
+  const f = (k, label, max, more = '') => `<label class="f" for="o-${k}">${label}</label><input id="o-${k}" maxlength="${max}" value="${esc(o[k] || '')}" ${e[k] ? `aria-invalid="true" aria-describedby="oe-${k}"` : ''} ${more}>${e[k] ? `<p class="err" id="oe-${k}">${e[k]}</p>` : ''}`
+  return `${page('Where should we send it?', `Your ${esc(g.name.toLowerCase())} costs ${L.GIFT} of your ${coins} coins.`)}<div class="sec">
+${card(`<div class="li gift-row"><span class="media sun">${GIFT_ART[g.id] || ''}</span><div><b>${esc(g.name)}</b><div class="s">${esc(g.about)}</div></div>${btn('giftBack', 'Change gift', 'txt')}</div>
+<form data-submit="order" novalidate>${g.id === 'apparel' ? `<fieldset><legend>Size</legend><div class="chips">${['S', 'M', 'L', 'XL', 'XXL'].map(z => `<button type="button" data-a="size" data-v="${z}" aria-pressed="${o.size === z}">${z}</button>`).join('')}</div>${e.size ? `<p class="err">${e.size}</p>` : ''}</fieldset>` : ''}
+${f('name', 'Full name', 80, 'autocomplete="name"')}${f('flat', 'Flat or house number', 80, 'autocomplete="address-line1"')}${f('loc', 'Locality', 120, 'autocomplete="address-line2"')}${f('dist', 'District', 80, 'autocomplete="address-level2"')}${f('pin', 'PIN code', 6, 'inputmode="numeric" autocomplete="postal-code"')}
+<p class="s">We use this address only to send your gift. Only you and the Companion+ team can see it.</p>
+${e.form ? `<p class="err" role="alert">${esc(e.form)}</p>` : ''}<button class="go wide" ${U.ordering ? 'disabled' : ''}>${U.ordering ? 'Placing your order…' : `Place order · ${L.GIFT} coins`}</button></form>`)}</div>`
+}
 // Chat bubbles. Replies are escaped, then **bold** and line breaks are kept.
 const bubble = (r, t) => `<div class="bubble ${r}"><span class="vh">${r === 'user' ? 'You' : 'Your Companion'}: </span>${esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>`
 // "Next: Dr Sarin · Mon 21 Dec, 10:00 am" for the Home tile, or '' when nothing is booked.
@@ -236,7 +295,7 @@ ${field('lp', 'Password', 'password', 'maxlength="20" autocomplete="current-pass
 <button class="go wide" data-a="closeTip">${U.again ? 'Done' : 'Start my day'}</button>${U.tip.source ? `<small>Source: <a href="${U.tip.source[1]}" target="_blank" rel="noopener">${U.tip.source[0]}</a>. General advice. Follow your doctor’s if it differs.</small>` : ''}</section>`,
 
   // US1: the first page after login. Four big choices, each with its own icon.
-  home: () => `<header class="hero"><h1>${hello()}, ${esc(me.name)}</h1><p>What would you like to do today?</p></header><div class="sec">${card(`<div class="hub">${HUB.map(([v, t, sub, icon, tint]) => `<button class="tile" data-a="${v === 'chat' ? 'chatFrom' : 'tab'}" data-v="${v}"><span class="disc ${tint}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg></span><b>${t}</b><span>${v === 'doctors' && nextAppt() ? nextAppt() : sub}</span></button>`).join('')}</div>`)}
+  home: () => `<header class="hero"><h1>${hello()}, ${esc(me.name)}</h1><p>What would you like to do today?</p></header><div class="sec">${followUp()}${card(`<div class="hub">${HUB.map(([v, t, sub, icon, tint]) => `<button class="tile" data-a="${v === 'chat' ? 'chatFrom' : 'tab'}" data-v="${v}"><span class="disc ${tint}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg></span><b>${t}</b><span>${tileSub(v, sub)}</span></button>`).join('')}</div>`)}
 ${card(HELPLINE)}</div>`,
 
   // US2 to US4: pick a face, then get a reply that fits it.
@@ -282,6 +341,49 @@ ${past.length ? `<details><summary>Past appointments (${past.length})</summary><
 ${card(`<h2>Doctors</h2>${U.docFilter ? `<p class="sub">Showing gynaecologists and endocrinologists, the experts for periods and hormones. ${btn('docAll', 'Show all doctors', 'txt')}</p>` : `<p class="sub">${count(C.DOCTORS.length, 'doctor')}. Tap one to see details and book.</p>`}${C.DOCTORS.map((d, i) => !U.docFilter || C.CYCLE_DOCTORS.includes(d.spec) ? doctor(d, i) : '').join('')}`, 'list')}</div>`
   },
 
+  // Phase 6: prescriptions kept on this device only.
+  rx: () => {
+    const docs = [...new Set(S.appts.filter(a => C.DOCTORS[a.doc]).map(a => C.DOCTORS[a.doc].name))]
+    const add = !files.works() ? '<p>This browser can’t keep files. Try Chrome, Edge or Safari.</p>'
+      : `<h2>Add a prescription</h2><p class="sub">A photo or PDF of the prescription from your last follow-up. JPG, PNG or PDF, up to 10 MB.</p>
+<label class="f" for="rxf">Choose a file</label><input type="file" id="rxf" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+${U.rxNew ? `<p class="picked">${U.rxNew.kind === 'pdf' ? PDF_ICON : ''}<b>${esc(U.rxNew.name)}</b> · ${L.fileSize(U.rxNew.size)}</p>` : ''}
+<label class="f" for="rxd">Doctor (optional)</label><input id="rxd" list="rxdocs" maxlength="60" autocomplete="off" value="${esc(U.rxd)}"><datalist id="rxdocs">${[...docs, ...C.DOCTORS.map(d => d.name).filter(n => !docs.includes(n))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+<label class="f" for="rxv">Date of the visit</label><input type="date" id="rxv" max="${L.today()}" value="${U.rxv || L.today()}">
+${U.rxErr ? `<p class="err" role="alert">${esc(U.rxErr)}</p>` : ''}<div class="row">${btn('rxSave', 'Save on this phone')}</div>`
+    const l = U.rx
+    const list = l === undefined ? '<p class="s">Looking for your prescriptions…</p>'
+      : l === null ? `<p class="err">This browser didn’t let us open your saved files.</p><div class="row">${btn('rxLoad', 'Try again', 'alt')}</div>`
+      : !l.length ? '<p class="s">None saved yet. Add one above.</p>'
+      : l.map(f => `<div class="li rxf">${f.kind === 'pdf' ? `<span class="thumb">${PDF_ICON}</span>` : `<img class="thumb" src="${rxUrls[f.id]}" alt="">`}<div><b>${esc(f.name)}</b><div class="s">${f.doctor ? esc(f.doctor) + ' · ' : ''}Visit on ${L.nice(f.visit)} · ${L.fileSize(f.size)}</div><div class="row">${btn('rxOpen', f.kind === 'pdf' ? 'Open PDF' : 'View', 'txt', f.id)}${btn('rxDel', 'Remove', 'txt', f.id)}</div></div></div>`).join('')
+    const see = U.rxSee && l?.find(f => f.id === U.rxSee)
+    return `${page('Your prescriptions', 'Keep the prescriptions from your follow-ups in one place.')}<div class="sec">
+${card(`<p class="note">${LOCK}<span><b>Only on this phone.</b> Your prescriptions are kept in this browser and never uploaded to Companion+. They won’t show on your other devices, and clearing this browser’s data removes them.</span></p>`, 'local')}
+${card(add)}${card(`<h2>Saved prescriptions</h2>${list}`)}</div>
+${see ? `<div class="viewer" role="dialog" aria-modal="true" aria-label="${esc(see.name)}"><img src="${rxUrls[see.id]}" alt="Prescription: ${esc(see.name)}"><button class="go" data-a="rxClose">Close</button></div>` : ''}`
+  },
+
+  // Phase 5: coins, how to earn them, the gifts, ordering one and the orders.
+  rewards: () => {
+    const r = U.rw
+    if (U.ordered) {
+      const o = U.ordered, g = r?.items.find(x => x.id === o.item)
+      return `<section class="hero full center found">${BIGTICK}<h1>Order placed</h1><p>Your ${esc(g?.name || 'gift')} will be sent to you.</p><div class="card ticket"><dl>${[['Gift', `${g?.name || o.item}${o.size ? `, size ${o.size}` : ''}`], ['Send to', `${o.name}, ${o.flat}, ${o.locality}, ${o.district} ${o.pin}`], ['Order reference', o.ref], ['Coins left', String(o.coins)]].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
+<div class="row center">${btn('orderDone', 'Done', 'go')}</div></section>`
+    }
+    const head = page('Rewards', 'Earn coins for looking after yourself, then choose a gift.')
+    if (r === undefined) return `${head}<div class="sec">${card('<p class="s">Counting your coins…</p>')}</div>`
+    if (r === null) return `${head}<div class="sec">${card(`<p class="err">Your rewards didn’t load. Check your internet.</p><div class="row">${btn('rwLoad', 'Try again', 'alt')}</div>`)}</div>`
+    const c = r.coins, need = Math.max(0, L.GIFT - c)
+    if (U.gift) return orderForm(r.items.find(x => x.id === U.gift), c)
+    const ways = [['period', 'Log this month’s period', 'cycle', 'Log it'], ['three', 'Log your periods for the 3 months before this one', 'cycle', 'Log them'], ['appt', 'Book a doctor’s appointment', 'doctors', 'Book one']]
+    return `${head}<div class="sec">
+${card(`<div class="purse">${COIN}<p><b id="coins">${c}</b> ${c === 1 ? 'coin' : 'coins'}</p></div><div class="bar" role="progressbar" aria-label="Coins towards a gift" aria-valuemin="0" aria-valuemax="${L.GIFT}" aria-valuenow="${Math.min(c, L.GIFT)}"><i style="width:${Math.min(100, c / L.GIFT * 100)}%"></i></div><p class="sub">${need ? `${need} more coins to choose a gift.` : 'You have enough coins for a gift. Choose one below.'}</p>`, 'rw-top')}
+${card(`<h2>Earn coins this month</h2><p class="sub">Each one gives ${L.REWARD} coins, once a month.</p>${ways.map(([k, t, v, go]) => { const done = r.earned.includes(k); return `<div class="li earn ${done ? 'got' : ''}"><span class="chip-coin" aria-hidden="true">${done ? '✓' : '+' + L.REWARD}</span><div><b>${t}</b><div class="s">${done ? 'Earned this month' : `${L.REWARD} coins`}</div></div>${done ? '' : btn('tab', go, 'txt', v)}</div>` }).join('')}`)}
+${card(`<h2>Gifts</h2><p class="sub">Every gift costs ${L.GIFT} coins. We post it to your address.</p><div class="gifts">${r.items.map((g, i) => `<div class="gift ${g.available ? '' : 'off'}"><span class="media ${TINTS[i % 4]}">${GIFT_ART[g.id] || ''}</span><span class="tag ${g.available ? 'yes' : 'no'}">${g.available ? 'Available' : 'Unavailable'}</span><b>${esc(g.name)}</b><span class="s">${esc(g.about)}</span>${!g.available ? '<button class="alt" disabled>Back soon</button>' : c >= L.GIFT ? btn('gift', 'Choose', 'go', g.id) : `<button class="alt" disabled>${need} more coins</button>`}</div>`).join('')}</div>`)}
+${r.orders.length ? card(`<h2>Your orders</h2>${r.orders.map(o => `<div class="li"><div><b>${esc(r.items.find(g => g.id === o.item)?.name || o.item)}${o.size ? `, size ${esc(o.size)}` : ''}</b><div class="s">${new Date(o.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} · Ref ${esc(o.ref)} · ${esc(o.status)}</div></div></div>`).join('')}`) : ''}</div>`
+  },
+
   cycle: () => {
     const last = S.periods.at(-1), d = last ? L.dayNum(L.today()) - L.dayNum(last) + 1 : 0, list = C.STEPS[S.path], due = doses()
     const hi = L.upper(S.ans), n = list.filter(x => S.done.includes(x[0])).length, g = L.gaps(S.periods).at(-1), tip = tipToday(), on = rems.filter(x => x.active).length, asks = S.qs.length + S.own.length
@@ -304,7 +406,7 @@ ${card(`<h2>Log your period</h2><p class="sub">Tap the first day of each period.
 <details><summary>Log an older date</summary><div><label class="f" for="pd">First day of a period</label><input type="date" id="pd" max="${L.today()}"><div class="row">${btn('log', 'Save date', 'alt')}</div></div></details>`)}
 ${card(fourMonths())}
 <section class="card" id="gapsCard">${gapsAll()}</section>
-${due && card(`<h2>Medicines today</h2><p class="sub">Tick each one when you’ve taken it.</p>${due}`)}
+${card(medsCard(due), 'meds')}
 ${card(`<h2>${S.path === 'post' ? 'Make sense of your treatment' : 'Get ready to ask for help'}</h2><p class="sub">Pick what would help you most right now.</p>${rail('r-tools', (S.path === 'post' ? ['explain', 'visit', 'remind', 'check'] : ['check', 'visit', 'explain', 'remind']).map(k => tools[k]))}`)}
 ${card(`<h2>${S.path === 'post' ? 'What to do after a diagnosis' : 'What to do before a diagnosis'}</h2><p class="sub">${n} of ${list.length} done. Go in any order.</p><div class="steps" aria-hidden="true">${list.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>
 ${list.map(([k, t, w]) => tick('st-' + k, 'step', k, S.done.includes(k), t, w)).join('')}`)}
@@ -378,7 +480,7 @@ function hits() {
 
 const TABS = { home: ['Home', 'M3 11l9-8 9 8v10h-6v-6H9v6H3z'], track: ['Track', 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4'], explain: ['Explain', 'M4 4h16v13H10l-5 4v-4H4zM8 9h8M8 12h5'], remind: ['Remind', 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 22h4'], account: ['Account'] }
 // Reached from cards on Home, so Home stays lit in the menu.
-const UNDER = { cycle: 'home', check: 'home', visit: 'home', mood: 'home', chat: 'home', doctors: 'home' }
+const UNDER = { cycle: 'home', check: 'home', visit: 'home', mood: 'home', chat: 'home', doctors: 'home', rx: 'home', rewards: 'home' }
 let shown = ''
 // The carousel plays on every opening, except the report, a tapped reminder, and the trip back from Google.
 // A return from Google carries a code (or an error) in the address, even if this tab's note was lost.
@@ -427,6 +529,44 @@ function addPeriod(d) {
   if (S.periods.includes(d)) return toast('That date is already logged.')
   const near = S.periods.some(p => Math.abs(L.dayNum(p) - L.dayNum(d)) < 10)
   change(() => { S.periods.push(d); S.periods.sort() }, near ? 'Saved. It’s within 10 days of another start. Log only the first day.' : `Saved ${L.nice(d)}.`)
+  earn()
+}
+// Phase 5: coins. The page asks only for activities done and not yet rewarded this month; the
+// database checks them again in the saved entries, so the change is saved first.
+async function loadRewards() { try { U.rw = await api.rewards() } catch { if (!U.rw) U.rw = null } }
+async function saved() { clearTimeout(timer); while (saving) await new Promise(r => setTimeout(r, 50)); if (dirty) await flush() }
+const WHY = { period: 'for logging this month’s period', three: 'for logging 3 months of periods', appt: 'for booking an appointment' }
+async function earn() {
+  if (!U.rw) return
+  const due = L.rewardKinds(S).filter(k => !U.rw.earned.includes(k))
+  if (!due.length) return
+  await saved()
+  const got = []
+  for (const k of due) { try { const r = await api.claim(k); U.rw.coins = r.coins; if (r.awarded) { got.push(k); U.rw.earned.push(k) } } catch { /* tried again after the next activity */ } }
+  if (got.length) celebrate(got)
+}
+// Balloons rise and burst into flairs while a coin flips. Still, for anyone who asks for less motion.
+function celebrate(got) {
+  document.querySelector('.party')?.remove()
+  const el = document.createElement('div'), n = got.length * L.REWARD
+  el.className = 'party'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'party-h')
+  const balloons = Array.from({ length: 6 }, (_, i) => `<span class="balloon b${i % 5}" style="--x:${10 + i * 16}%;--d:${(i % 3) * 0.12}s"></span>`).join('')
+  const flairs = Array.from({ length: 42 }, (_, i) => { const a = i / 42 * Math.PI * 2, r = 90 + (i * 53) % 120; return `<i class="flair f${i % 5}" style="--x:${10 + (i % 6) * 16}%;--tx:${Math.round(Math.cos(a) * r)}px;--ty:${Math.round(Math.sin(a) * r)}px;--r:${(i * 67) % 360}deg"></i>` }).join('')
+  el.innerHTML = `<div class="party-sky" aria-hidden="true">${balloons}${flairs}</div><div class="party-card"><div class="flip" aria-hidden="true">${COIN}</div>
+<h2 id="party-h">Congratulations, you have received a prize!</h2><p>${n} coins ${got.map(k => WHY[k]).join(' and ')}. You now have ${count(U.rw.coins, 'coin')}.</p>
+<div class="row center"><button class="go" data-a="partyGo">See my rewards</button><button class="alt" data-a="partyClose">Close</button></div></div>`
+  document.body.append(el); el.querySelector('.go').focus()
+  if (U.tab === 'home') draw()
+}
+// Phase 6: the prescriptions saved in this browser, with a link for each to show it.
+async function loadRx() {
+  if (!files.works()) { U.rx = []; return }
+  try {
+    const l = await files.list(user.id)
+    Object.values(rxUrls).forEach(u => URL.revokeObjectURL(u))
+    rxUrls = Object.fromEntries(l.map(f => [f.id, URL.createObjectURL(f.blob)])); U.rx = l
+  } catch { U.rx = null }
+  if (U.view === 'app' && ['rx', 'home'].includes(U.tab)) draw()
 }
 const tipToday = () => C.TIPS[L.tipIndex(L.today(), C.TIPS.length)]
 function maybeTip() {
@@ -435,6 +575,9 @@ function maybeTip() {
 
 const openTab = v => {
   hideToast(); U.tip = null; U.again = false; U.tab = v; U.booked = null; U.docFilter = ''; if (v === 'cycle') U.cal = ''
+  U.gift = ''; U.oe = {}; U.ordered = null; U.rxSee = ''; U.rxErr = ''
+  if (v === 'rewards') loadRewards().then(() => U.tab === 'rewards' && draw())
+  if (v === 'rx') loadRx()
   if (v === 'mood') { U.mood = ''; U.moodGo = false }
   draw(true)
   if (v === 'chat') { const m = $('#main'); m.scrollTop = m.scrollHeight }
@@ -666,7 +809,7 @@ const A = {
     if (err) { U.pick = { ...p, err }; draw(); return document.querySelector('.doc[open] .err')?.scrollIntoView({ block: 'center' }) }
     const id = 'CP-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().slice(0, 6).padStart(6, '0')
     change(() => { S.appts = S.appts.filter(a => a.id !== p.from); S.appts.push({ id, doc: i, d: p.d, t: p.t, made: L.today() }) })
-    U.changed = !!p.from; U.pick = {}; U.booked = id; draw(true)
+    U.changed = !!p.from; U.pick = {}; U.booked = id; draw(true); earn()
   },
   booked() { U.booked = null; U.changed = false; draw(true) },
   // Change: open that doctor with the booked date and time; booking the new time replaces it.
@@ -677,6 +820,64 @@ const A = {
     document.querySelector('.doc[open]')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   },
   keep() { U.pick = {}; draw() },
+  // Phase 5
+  partyClose() { document.querySelector('.party')?.remove() },
+  partyGo() { A.partyClose(); A.tab('rewards') },
+  async rwLoad() { U.rw = undefined; draw(); await loadRewards(); draw() },
+  gift(v) { if (U.rw?.coins >= L.GIFT && U.rw.items.some(g => g.id === v && g.available)) { U.gift = v; U.oe = {}; draw(true) } },
+  giftBack() { U.gift = ''; U.oe = {}; draw(true) },
+  size(v) { U.o.size = v; delete U.oe.size; draw() },
+  async order() {
+    if (U.ordering) return
+    const o = U.o, t = k => (o[k] || '').trim(), e = {}
+    if (U.gift === 'apparel' && !o.size) e.size = 'Choose a size.'
+    if (!t('name')) e.name = 'Add the name to send it to.'
+    if (!t('flat')) e.flat = 'Add the flat or house number.'
+    if (!t('loc')) e.loc = 'Add the locality.'
+    if (!t('dist')) e.dist = 'Add the district.'
+    if (!/^[1-9]\d{5}$/.test(t('pin'))) e.pin = 'A PIN code has 6 digits and doesn’t start with 0.'
+    U.oe = e
+    if (Object.keys(e).length) { draw(); return $(`#o-${Object.keys(e).find(k => k !== 'size') || 'name'}`)?.focus() }
+    U.ordering = true; draw()
+    const a = { item: U.gift, size: U.gift === 'apparel' ? o.size : null, name: t('name'), flat: t('flat'), locality: t('loc'), district: t('dist'), pin: t('pin') }
+    try {
+      const r = await api.redeem(a)
+      if (r.error) U.oe = { form: { coins: 'You don’t have enough coins yet.', unavailable: 'Sorry, this gift has just run out. Please choose another.' }[r.error] || 'Please check the details and try again.' }
+      else { U.ordered = { ...a, ref: r.ref, coins: r.coins }; U.gift = ''; U.o = {} }
+    } catch { U.oe = { form: 'That didn’t go through. Check your internet and try again.' } }
+    U.ordering = false; await loadRewards(); draw(true)
+  },
+  orderDone() { U.ordered = null; draw(true) },
+  // Phase 6
+  rxLoad() { U.rx = undefined; draw(); loadRx() },
+  async rxSave() {
+    if (!U.rxNew) { U.rxErr = 'Choose a file first.'; return draw() }
+    const f = { id: crypto.randomUUID(), owner: user.id, ...U.rxNew, doctor: U.rxd.trim().slice(0, 60), visit: U.rxv && U.rxv <= L.today() ? U.rxv : L.today(), added: new Date().toISOString() }
+    try { await files.add(f); files.keep(); U.rxNew = null; U.rxd = ''; U.rxv = ''; U.rxErr = ''; await loadRx(); toast('Saved on this phone only.') }
+    catch { U.rxErr = 'That didn’t save. This phone may be out of space.'; draw() }
+  },
+  rxOpen(v) {
+    const f = U.rx?.find(x => x.id === v)
+    if (!f) return
+    if (f.kind !== 'pdf') { U.rxSee = v; draw(); return $('.viewer .go')?.focus() }
+    const l = document.createElement('a'); l.href = rxUrls[v]; l.target = '_blank'; l.rel = 'noopener'; document.body.append(l); l.click(); l.remove()
+  },
+  rxClose() { const v = U.rxSee; U.rxSee = ''; draw(); $(`[data-a=rxOpen][data-v="${v}"]`)?.focus() },
+  async rxDel(v) {
+    const f = U.rx?.find(x => x.id === v)
+    if (!f) return
+    try { await files.remove(v); await loadRx(); toast('Removed.', async () => { await files.add(f); loadRx() }) } catch { fail() }
+  },
+  // Phase 7
+  med() {
+    const n = U.medN.trim(), t = U.medT || nowHM(), d = L.today()
+    if (!n) { toast('Write the medicine’s name first.'); return $('#medN')?.focus() }
+    if (!/^\d\d:\d\d$/.test(t)) return toast('Add the time you took it.')
+    if (t > nowHM()) return toast('That time hasn’t come yet today.')
+    U.medN = ''; U.medT = ''
+    change(() => { (S.meds[d] ??= []).push({ n: n.slice(0, 60), t }); S.meds[d].sort((a, b) => a.t.localeCompare(b.t)) }, `Saved ${n}.`)
+  },
+  unmed(v) { const l = S.meds[L.today()]; if (l?.[+v]) change(() => { l.splice(+v, 1); if (!l.length) delete S.meds[L.today()] }, 'Removed.') },
   // From the cycle page: the booking page, showing the doctors for periods and hormones.
   bookFor() { A.tab('doctors'); U.docFilter = 'cycle'; draw(true) },
   docAll() { U.docFilter = ''; draw() },
@@ -752,7 +953,7 @@ const A = {
   async wipe() {
     if ($('#sure').value.trim().toUpperCase() !== 'DELETE') return toast('Type DELETE in the box first.')
     clearTimeout(timer); dirty = false
-    try { await api.deleteAccount(); U.view = 'done'; location.reload() } catch { fail() }
+    try { await api.deleteAccount(); await files.removeAll(user.id).catch(() => {}); U.view = 'done'; location.reload() } catch { fail() }
   },
 }
 
@@ -766,7 +967,8 @@ document.addEventListener('click', e => {
 })
 document.addEventListener('input', e => {
   const i = e.target.id
-  if (['find', 'draft', 'note', 'rl', 'rt', 'name', 'msg'].includes(i)) { U[i] = e.target.value; if (i === 'find') $('#hits').innerHTML = hits() }
+  if (i.startsWith('o-')) { U.o[i.slice(2)] = e.target.value; if (U.oe[i.slice(2)]) { delete U.oe[i.slice(2)]; e.target.removeAttribute('aria-invalid'); $('#oe-' + i.slice(2))?.remove() } }
+  if (['find', 'draft', 'note', 'rl', 'rt', 'name', 'msg', 'rxd', 'rxv', 'medN', 'medT'].includes(i)) { U[i] = e.target.value; if (i === 'find') $('#hits').innerHTML = hits() }
   // A booking date. Changing doctor starts the choice again.
   const bd = e.target.dataset.bd
   if (bd != null) { if (U.pick.doc !== +bd) U.pick = { doc: +bd }; U.pick.d = e.target.value; U.pick.err = ''; if (U.pick.t && L.slotProblem(C.DOCTORS[+bd], U.pick.d, U.pick.t, S.appts).includes('time has passed')) U.pick.t = ''; draw() }
@@ -781,6 +983,23 @@ document.addEventListener('input', e => {
   if (!t.matches('[data-f]')) return
   U.f[t.id] = t.type === 'checkbox' ? t.checked : t.value
   if (t.tagName === 'SELECT') { setErr(t.id); draw() } else live(t.id)
+})
+// Phase 6: a chosen prescription is checked by its first bytes and kept in memory until it's saved.
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'rxf') return
+  const f = e.target.files[0]; U.rxErr = ''; U.rxNew = null
+  if (f && f.size > L.FILE_MAX) U.rxErr = 'That file is bigger than 10 MB. Try a smaller photo or PDF.'
+  else if (f) {
+    const buf = await f.arrayBuffer(), kind = L.fileKind(new Uint8Array(buf.slice(0, 16)))
+    if (!kind) U.rxErr = 'Only JPG, PNG and PDF files can be added.'
+    else U.rxNew = { name: f.name.slice(0, 100), size: f.size, kind, blob: new Blob([buf], { type: L.FILE_TYPES[kind] }) }
+  }
+  draw()
+})
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return
+  if (document.querySelector('.party')) A.partyClose()
+  else if (U.rxSee) A.rxClose()
 })
 document.addEventListener('focusout', e => { if (e.target.matches('[data-f]')) left(e.target.id) })
 document.addEventListener('submit', e => { e.preventDefault(); A[e.target.dataset.submit]?.() })
@@ -810,6 +1029,7 @@ async function enter() {
   if (new URLSearchParams(location.search).get('open') === 'remind') U.tab = 'remind'
   history.replaceState({ tab: U.tab, i: 0 }, '')
   draw(true); track(); maybeTip()
+  loadRewards().then(() => U.tab === 'home' && draw()); loadRx()
 }
 document.addEventListener('visibilitychange', async () => {
   if (U.view !== 'app') return

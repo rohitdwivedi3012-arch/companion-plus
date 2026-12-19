@@ -13,7 +13,7 @@ export const upper = ans => ans.since === '1-3 years' ? 45 : 35
 
 // moods are kept only while moodSave is on: { '2026-12-19': 'good' | 'unsure' | 'bad' }.
 export const MOODS = ['good', 'unsure', 'bad']
-export const blank = () => ({ path: '', ans: { signs: [], red: [] }, result: false, done: [], qs: [], own: [], periods: [], notes: [], taken: {}, seen: '', moodSave: false, moods: {}, appts: [] })
+export const blank = () => ({ path: '', ans: { signs: [], red: [] }, result: false, done: [], qs: [], own: [], periods: [], notes: [], taken: {}, seen: '', moodSave: false, moods: {}, appts: [], meds: {} })
 export function clean(o) {
   const b = blank(), isDay = d => /^\d{4}-\d\d-\d\d$/.test(d)
   if (o && typeof o === 'object') for (const k in b) if (o[k] != null && typeof o[k] === typeof b[k] && Array.isArray(o[k]) === Array.isArray(b[k])) b[k] = structuredClone(o[k])
@@ -26,6 +26,10 @@ export function clean(o) {
   const from = iso(new Date(Date.now() - 60 * 864e5))
   b.moods = b.moodSave ? Object.fromEntries(Object.entries(b.moods).filter(([d, m]) => isDay(d) && d >= from && MOODS.includes(m)).sort()) : {}
   b.appts = b.appts.filter(a => a && typeof a.id === 'string' && Number.isInteger(a.doc) && isDay(a.d) && /^\d\d:\d\d$/.test(a.t)).slice(-50)
+  // Phase 7: medicines taken, by day, for the last 60 days.
+  b.meds = Object.fromEntries(Object.entries(b.meds).filter(([d, l]) => isDay(d) && d >= from && Array.isArray(l))
+    .map(([d, l]) => [d, l.filter(x => x && typeof x.n === 'string' && x.n.trim() && /^\d\d:\d\d$/.test(x.t)).map(x => ({ n: x.n.trim().slice(0, 60), t: x.t })).slice(0, 30)])
+    .filter(([, l]) => l.length).sort())
   return b
 }
 
@@ -90,6 +94,28 @@ export function gcal(a, doc, tz = 'Asia/Kolkata') {
     details: `Booking reference ${a.id}. Fee ₹${doc.fee}, paid at the clinic. A sample booking made in the Companion+ prototype.`,
   })
   return 'https://calendar.google.com/calendar/render?' + q
+}
+// Phase 5: the activities that earn coins this month (the database checks them again).
+//   period: a period start in this month; three: one in each of the 3 months before;
+//   appt: an appointment booked this month.
+export const REWARD = 10, GIFT = 50
+export function rewardKinds(S, now = new Date()) {
+  const [m3, m2, m1, m0] = lastMonths(4, now), today = iso(now), has = m => S.periods.some(p => p.startsWith(m + '-') && p <= today)
+  return [has(m0) && 'period', has(m1) && has(m2) && has(m3) && 'three', S.appts.some(a => (a.made || '').startsWith(m0 + '-')) && 'appt'].filter(Boolean)
+}
+// Phase 6: what a file really is, from its first bytes, not its name. Only JPG, PNG and PDF.
+export function fileKind(b) {
+  const at = (i, ...x) => x.every((v, j) => b[i + j] === v)
+  return at(0, 0xff, 0xd8, 0xff) ? 'jpg' : at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) ? 'png' : at(0, 0x25, 0x50, 0x44, 0x46, 0x2d) ? 'pdf' : ''
+}
+export const FILE_TYPES = { jpg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf' }
+export const FILE_MAX = 10 * 1024 * 1024
+export const fileSize = n => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+// Phase 7: which of today's reminder medicines are still to take, and whether anything was taken today.
+export function medsDue(rems, taken, logged, now = new Date()) {
+  const d = iso(now), at = `${pad(now.getHours())}:${pad(now.getMinutes())}`, ticked = taken[d] || []
+  const due = rems.filter(r => r.active && r.days.includes(now.getDay()))
+  return { late: due.filter(r => !ticked.includes(r.id) && r.at.slice(0, 5) <= at), any: ticked.length > 0 || (logged[d] || []).length > 0, due: due.length }
 }
 const isDayStr = d => /^\d{4}-\d\d-\d\d$/.test(d)
 export const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']

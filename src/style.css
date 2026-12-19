@@ -282,3 +282,50 @@ nav button{display:flex;align-items:center;gap:10px;font-size:16px;padding:6px}n
 @media(min-width:900px){.start{grid-template:1fr/minmax(0,1fr) minmax(0,1.1fr);align-items:center;max-width:1080px;margin:auto}.start .journey{order:2}.start .say{padding-bottom:60px}.slide.start{max-width:none;padding-inline:max(0px,calc((100% - 1080px)/2))}}
 @media(max-height:640px){.login{grid-template-rows:auto;gap:8px}.quote{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- Phase 5 to 7 ---------- */
+@media(min-width:960px){.hub{grid-template-columns:repeat(3,1fr)}}
+/* Home: the next appointment, opened for its details */
+.follow{border:0}.follow summary{display:flex;align-items:center;gap:14px;list-style:none;padding:0}.follow summary::-webkit-details-marker{display:none}
+.follow summary::after{content:"";margin-left:auto;width:10px;height:10px;border:solid var(--soft);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);transition:transform .2s;flex:none}
+.follow[open] summary::after{transform:rotate(-135deg)}.follow .disc{flex:none}.follow .who b{font-size:19px}.follow .facts{margin:16px 0 0}.follow .row{margin:12px 0 0;gap:4px 20px}
+/* Phase 7: medicines */
+.two{display:grid;grid-template-columns:1fr;gap:0 14px}@media(min-width:520px){.two{grid-template-columns:2fr 1fr}}
+.med-add{margin-top:8px}.med-add .alt{margin-top:16px}.meds .expert{margin:14px 0 4px}
+/* Phase 6: prescriptions */
+.local .note{display:flex;gap:12px;align-items:flex-start;margin:0}.lock{width:30px;height:30px;flex:none;fill:none;stroke:var(--go);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+input[type=file]{padding:10px 12px;cursor:pointer}
+.picked{display:flex;align-items:center;gap:8px;margin:10px 0 0;overflow-wrap:anywhere}.picked .pdf{width:28px;height:28px}
+.pdf{fill:none;stroke:var(--coral);stroke-width:1.6;stroke-linejoin:round}.pdf text{fill:var(--coral);stroke:none;font:700 5.5px system-ui}
+.rxf{align-items:center}.thumb{display:grid;place-items:center;width:64px;height:64px;border-radius:12px;object-fit:cover;background:var(--pale);flex:none}.thumb .pdf{width:40px;height:40px}
+.viewer{position:fixed;inset:0;z-index:50;display:grid;grid-template-rows:1fr auto;gap:14px;justify-items:center;padding:16px;background:rgb(0 0 0/.85)}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;align-self:center}.viewer .go{min-width:160px}
+/* Phase 5: rewards */
+.purse{display:flex;align-items:center;gap:14px}.purse p{margin:0;font-size:20px}.purse b{font:700 44px/1 "Baloo 2",system-ui}.purse .coin-svg{width:64px;height:64px}
+.bar{height:14px;border-radius:9px;background:var(--pale);overflow:hidden;margin:16px 0 8px}.bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#f5b70a,#e98a00)}
+.earn{align-items:center}.chip-coin{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--t-sun);font-weight:700;flex:none}
+.earn.got .chip-coin{background:var(--ok);color:var(--on-ok)}
+.gifts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}@media(min-width:960px){.gifts{grid-template-columns:repeat(4,1fr)}}
+.gift{position:relative;display:grid;gap:6px;align-content:start;padding:10px;border-radius:16px;background:var(--pale);box-shadow:0 4px 0 var(--edge)}
+.gift .media{height:96px}.gift b{font:700 18px/1.15 "Baloo 2",system-ui}.gift .s{line-height:1.3}.gift button{width:100%;margin-top:4px}
+.gift.off .media{filter:grayscale(1);opacity:.6}
+.gift-art{width:56px;height:56px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tag{justify-self:start;padding:2px 10px;border-radius:99px;font-size:14px;font-weight:700}.tag.yes{background:var(--ok);color:var(--on-ok)}.tag.no{background:var(--soft);color:var(--card)}
+.gift-row{align-items:center;border:0;padding-top:0}.gift-row .media{width:80px;height:80px;flex:none}
+/* the prize: balloons rise and burst into flairs while a coin flips */
+.party{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgb(6 30 26/.55);overflow:hidden}
+.party-sky{position:absolute;inset:0;pointer-events:none}
+.balloon{position:absolute;left:var(--x);bottom:-120px;width:52px;height:64px;border-radius:50% 50% 48% 48%;animation:rise 1.3s cubic-bezier(.3,.7,.4,1) var(--d) forwards,pop .25s ease-in calc(1.3s + var(--d)) forwards}
+.balloon::after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:40px;background:rgb(255 255 255/.7)}
+.b0{background:#ff6f61}.b1{background:#f5b70a}.b2{background:#4fc3a1}.b3{background:#62a8f0}.b4{background:#e889c4}
+.flair{position:absolute;left:var(--x);top:32%;width:9px;height:14px;border-radius:2px;opacity:0;animation:burst 1.4s cubic-bezier(.2,.7,.3,1) 1.35s forwards}
+.f0{background:#ff6f61}.f1{background:#f5b70a}.f2{background:#4fc3a1}.f3{background:#62a8f0}.f4{background:#e889c4}
+.party-card{position:relative;width:min(100%,420px);padding:26px 22px 18px;border-radius:24px;background:var(--card);box-shadow:0 8px 0 var(--edge);text-align:center;animation:card-in .4s ease-out 1.2s both}
+.party-card h2{margin:10px 0 6px}.party-card p{margin:0}.party-card .row{justify-content:center}
+.flip{perspective:400px}.flip .coin-svg{width:96px;height:96px;animation:flip 1.6s cubic-bezier(.2,.6,.3,1) 1.4s both}
+@keyframes rise{to{transform:translateY(calc(-68vh - 120px))}}
+@keyframes pop{to{transform:translateY(calc(-68vh - 120px)) scale(1.5);opacity:0}}
+@keyframes burst{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--tx),calc(var(--ty) + 160px)) rotate(var(--r))}}
+@keyframes card-in{from{opacity:0;transform:scale(.85)}}
+@keyframes flip{from{transform:rotateY(0)}to{transform:rotateY(1440deg)}}
+@media(prefers-reduced-motion:reduce){.balloon,.flair{display:none}.party-card,.flip .coin-svg{animation:none}}
