@@ -223,3 +223,9 @@ test('P7: the medicine log keeps 60 days of clean entries', () => {
   const b = L.clean({ meds: { [t]: [{ n: '  Metformin ', t: '08:30' }, { n: '', t: '09:00' }, { n: 'X', t: '9am' }, null], [old]: [{ n: 'Old', t: '08:00' }], bad: [{ n: 'Y', t: '08:00' }] } })
   assert.deepEqual(b.meds, { [t]: [{ n: 'Metformin', t: '08:30' }] })
 })
+
+test('no two animations share a name (a later one would replace the first everywhere)', async () => {
+  const css = (await import('node:fs')).readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  const names = [...css.matchAll(/@keyframes ([\w-]+)/g)].map(m => m[1])
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [])
+})

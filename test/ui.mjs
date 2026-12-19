@@ -31,6 +31,10 @@ try {
   assert.deepEqual(await p.$$eval('.slide a', a => a.map(x => new URL(x.href).searchParams.get('query'))), ['gym near me', 'diagnostic centre near me', 'medical store near me'])
   for (const i of [1, 2, 3]) { await p.waitForFunction(n => document.querySelectorAll('.dot')[n].hasAttribute('aria-current'), i, { polling: 20 }); seen.push(Date.now() - t0); await skip(i + 1) }
   seen.forEach((t, i) => assert.ok(Math.abs(t - 3000 * (i + 1)) < 450, `banner ${i + 2} came at ${t} ms`))
+  // Start Your Journey: the islands rise into place and stay there, inside the slide.
+  await p.waitForTimeout(1700); await p.screenshot({ path: `${out}/0-journey.png` })
+  const isles = await p.$$eval('.start .isle', (l, ) => { const box = document.querySelector('.start').getBoundingClientRect(); return l.map(e => { const r = e.getBoundingClientRect(); return { inside: r.top >= box.top - 1 && r.bottom <= box.bottom + 1, shown: +getComputedStyle(e).opacity > .9 } }) })
+  assert.ok(isles.length > 0 && isles.every(x => x.inside && x.shown), `the journey stays on screen: ${JSON.stringify(isles)}`)
   // When the last banner's time is up, the login page opens by itself.
   await p.getByText('Health is a state of complete').waitFor({ timeout: 4500 }); assert.ok(Date.now() - t0 >= 11500, 'the last banner also stays 3 seconds')
   await p.reload(); await p.waitForFunction(() => document.querySelector('.dot[aria-current]')); assert.equal(await now(), 0, 'a refresh starts from the first banner')
