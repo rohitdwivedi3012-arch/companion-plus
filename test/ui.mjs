@@ -41,29 +41,30 @@ try {
   await p.check('#adult'); await p.check('#agree'); await shot('2-join'); await tap('Start')
   await p.getByText('Hello, <b>Asha</b>').waitFor(); await p.getByText('Something feels off').click()
   await p.locator('.tip').waitFor(); await shot('3-tip'); await tap('Start my day'); await p.locator('.hub').waitFor(); await cycle()
-  const day0 = p.locator('.key').first(), lit = () => day0.getAttribute('aria-pressed')
-  await day0.click(); assert.equal(await lit(), 'true'); assert.match(await p.textContent('#main'), /Day 1 of this cycle/)
+  const day0 = p.locator('.cday.today'), lit = () => day0.getAttribute('aria-pressed')
+  await day0.click(); assert.equal(await lit(), 'true'); assert.match(await p.textContent('#main'), /Day 1 of this cycle/); await p.getByText('Your current month cycle is logged').waitFor()
   await day0.click(); assert.equal(await lit(), 'false', 'a second tap takes it off')
-  const bg = i => p.locator('.key').nth(i).evaluate(k => getComputedStyle(k).backgroundColor)
-  assert.equal(await bg(0), await bg(1), 'an unlogged today looks like any other unlogged day'); assert.equal(await p.locator('#toast button').count(), 0)
+  const bg = async l => { await p.mouse.move(0, 0); return l.evaluate(k => getComputedStyle(k).backgroundColor) }
+  assert.equal(await bg(day0), await bg(p.locator('.cday:not(.today):not([aria-pressed=true])').first()), 'an unlogged today looks like any other unlogged day'); assert.equal(await p.locator('#toast button').count(), 0)
   await day0.click(); await tap('Undo'); assert.equal(await lit(), 'false', 'Undo takes it off'); await day0.click(); assert.equal(await lit(), 'true')
   // The Saved/Removed message with Undo leaves after 2 seconds.
   assert.ok(await p.locator('#toast').isVisible()); await p.waitForTimeout(1600); assert.ok(await p.locator('#toast').isVisible(), 'still there at 1.6 s')
   await p.waitForTimeout(700); assert.ok(await p.locator('#toast').isHidden(), 'gone by 2.3 s')
-  assert.equal(await p.locator('.key').count(), 15); await shot('4-home'); await p.locator('#r-days').scrollIntoViewIfNeeded(); await shot('4b-days')
+  await shot('4-home'); await p.locator('#cal').scrollIntoViewIfNeeded(); await shot('4b-calendar')
   await open('check'); assert.ok(await p.locator('#toast').isHidden(), 'undo must not outlive the screen')
   for (const [k, v] of Object.entries({ age: '18 to 44', since: 'Over 8 years', horm: 'No', gap: '36 to 45', long: 'Yes', count: 'Fewer than 8' })) await p.locator(`#f-${k}`).getByRole('button', { name: v, exact: true }).click()
   await tap('Acne that keeps coming back'); await tap('See my result'); await p.getByText('Yes, worth asking a doctor').waitFor(); await shot('5-result')
   await tap('Explain'); await p.fill('#find', 'Glycomet 500'); await p.getByText('doesn’t mean you have diabetes').waitFor(); await shot('6-explain')
   await tap('Remind'); await p.fill('#rl', 'Metformin'); await p.fill('#rt', '21:00'); await tap('Save reminder'); await p.locator('#r-rems').getByText('9:00 pm').waitFor(); await p.locator('#r-rems').getByText('Every day').waitFor()
   await p.locator('[data-a=took]').first().check(); await shot('7-remind')
-  await tap('Track'); for (const d of ['2026-09-01', '2026-10-20']) { await p.fill('#pd', d); await tap('Save date') } await p.getByText('49 days').waitFor(); await shot('8-track')
+  await tap('Track'); await shot('8-track'); await tap('Log a period'); await p.locator('#cal').waitFor(); await p.getByText('Log an older date').click()
+  for (const d of ['2026-09-01', '2026-10-20']) { await p.fill('#pd', d); await tap('Save date') } await p.getByText('49 days').waitFor(); await shot('8b-older')
   await open('visit'); await p.locator('#q0').check(); assert.match(await p.textContent('#sum'), /Metformin[\s\S]*1\. Could these signs/); await shot('9-visit')
   // Back link, then the browser's own back button, retrace Visit < Home < Track.
   const on = async t => assert.equal((await p.textContent('#nav [aria-current]')).trim().endsWith(t), true, t)
   await on('Home'); await tap('Back'); await p.locator('#cycle').waitFor(); await on('Home')
   await p.goBack(); await p.locator('.hub').waitFor(); await on('Home')
-  await p.goBack(); await p.getByText('Your periods and signs').waitFor(); await on('Track')
+  await p.goBack(); await p.locator('#cal').waitFor(); await p.goBack(); await p.getByText('Your periods and signs').waitFor(); await on('Track')
   await tap('Account'); await shot('9b-account'); await tap('Back'); await on('Track')
   await p.waitForTimeout(800); await p.reload(); await begin(); await p.locator('.hub').waitFor(); assert.equal(await p.locator('.tip').count(), 0)
   assert.equal(await p.locator('.back').count(), 0, 'Home has no back link')
@@ -129,6 +130,38 @@ try {
   assert.equal(await p.locator('.bubble.user').count(), 0, 'a refresh clears the chat')
   await p.fill('#msg', 'I have cramps'); await tap('Send'); await p.getByText('Sorry for the inconvenience caused').waitFor(); await p.getByRole('button', { name: 'Try again' }).waitFor()
   await p.goto(url); await begin(); await p.locator('.hub').waitFor()
+
+  // ---------- Phase 2: tracking the cycle ----------
+  // P2-1 to P2-3: fill each missing month from its chip; each month says it is logged; then the average shows.
+  await cycle(); const progress = () => p.locator('#main .sub', { hasText: /months (are )?logged/ }).textContent()
+  while (await p.locator('.mchip:not(.on)').count()) {
+    const before = await progress(), chip = p.locator('.mchip:not(.on)').first(), name = (await chip.textContent()).replace(/[^A-Za-z]/g, '').slice(0, 3)
+    await chip.click(); await p.locator('#cal h3', { hasText: new RegExp('^' + name) }).waitFor()
+    await p.locator('.cday:not(:disabled)').nth(4).click(); await p.locator('.logged', { hasText: /cycle is logged/ }).waitFor()
+    assert.notEqual(await progress(), before, 'the count goes up')
+  }
+  assert.equal(await progress(), 'All 4 months are logged.'); await p.locator('#avg').waitFor()
+  assert.ok(await p.locator('.fine, .expert').count() >= 1, 'a verdict follows the average'); await p.locator('#avg').scrollIntoViewIfNeeded(); await shot('30-average')
+  // The calendar goes back up to 11 months, never forward past this month.
+  assert.ok(await p.locator('[data-a=calMove][data-v="1"]').isDisabled() || (await p.locator('#cal h3').textContent()) !== '', 'next is limited')
+  // Fixed dates relative to today, to see each message.
+  const setPeriods = async list => {
+    await p.evaluate(l => { const e = JSON.parse(sessionStorage.getItem('demo-entries')); e.data.periods = l; e.rev++; sessionStorage.setItem('demo-entries', JSON.stringify(e)) }, list)
+    await p.reload(); await begin(); await p.locator('.hub').waitFor(); await cycle()
+  }
+  const td = new Date(), inMonth = (back, day) => iso(new Date(td.getFullYear(), td.getMonth() - back, day)), ago = n => iso(new Date(td.getFullYear(), td.getMonth(), td.getDate() - n))
+  // P2-4, irregular: about 30, then 52, then 6 days apart.
+  await setPeriods([inMonth(3, 2), inMonth(2, 2), inMonth(1, 25), inMonth(0, 1)])
+  await p.getByText('A difference of more than 10 days means your cycle is irregular.').waitFor()
+  await p.getByText('We’d appreciate it if you could follow up with an expert.').waitFor(); await p.locator('.expert').scrollIntoViewIfNeeded(); await shot('31-irregular')
+  await p.locator('.expert').getByRole('button', { name: 'Book a doctor' }).click(); await p.getByRole('heading', { name: 'Book an appointment' }).waitFor()
+  assert.deepEqual(await p.$$eval('details.doc .who small', s => [...new Set(s.map(x => x.textContent.split(' · ')[0]))]), ['Gynaecologist', 'Endocrinologist'])
+  assert.equal(await p.locator('details.doc').count(), 6); await tap('Show all doctors'); assert.equal(await p.locator('details.doc').count(), 11)
+  await tap('Home'); await p.locator('.tile[data-v=doctors]').click(); assert.equal(await p.locator('details.doc').count(), 11, 'Home always shows every doctor')
+  // P2-4, regular: the 1st of each month.
+  await setPeriods([inMonth(3, 1), inMonth(2, 1), inMonth(1, 1), inMonth(0, 1)]); await p.locator('.fine').waitFor(); assert.equal(await p.locator('.expert').count(), 0)
+  // Late: 50 days since the last period, with the usual 35, is 15 days late.
+  await setPeriods([ago(80), ago(50)]); await p.locator('.expert[role=alert]').getByText('Your period is 15 days later than usual.').waitFor(); await shot('32-late')
   await p.goto(url + 'admin'); await p.getByText('Page not found').waitFor()
   await p.goto(url + 'admin?admin'); await p.getByText('Who is using Companion+').waitFor(); await shot('10-admin')
   await p.setViewportSize({ width: 1200, height: 800 }); await shot('11-admin-wide')

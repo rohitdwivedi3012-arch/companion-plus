@@ -78,3 +78,36 @@ test('US6: bad saved bookings are dropped', () => {
   const a = L.clean({ appts: [{ id: 'CP-1', doc: 0, d: '2026-12-21', t: '10:00' }, { id: 'x', doc: 'a', d: '2026-12-21', t: '10:00' }, null, { id: 'y', doc: 1, d: 'soon', t: '10:00' }] }).appts
   assert.deepEqual(a.map(x => x.id), ['CP-1'])
 })
+
+// ---------- Phase 2: tracking the cycle ----------
+const at = new Date(2026, 11, 19) // 19 December 2026
+test('P2-3: the last 4 months are this month and the 3 before, across a new year', () => {
+  assert.deepEqual(L.lastMonths(4, at), ['2026-09', '2026-10', '2026-11', '2026-12'])
+  assert.deepEqual(L.lastMonths(4, new Date(2027, 0, 5)), ['2026-10', '2026-11', '2026-12', '2027-01'])
+})
+test('P2-3: months logged are counted, and there is no average until all 4 are', () => {
+  const s = L.cycleStats(['2026-10-03', '2026-12-01'], 35, at)
+  assert.deepEqual(s.logged, [false, true, false, true]); assert.equal(s.ready, false); assert.equal(s.avg, undefined)
+})
+test('P2-4: the average gap uses the starts in those 4 months', () => {
+  const s = L.cycleStats(['2026-06-01', '2026-09-02', '2026-09-30', '2026-10-28', '2026-11-27', '2026-12-19'], 35, at)
+  // 2 Sep, 30 Sep, 28 Oct, 27 Nov, 19 Dec: gaps 28, 28, 30, 22
+  assert.deepEqual(s.gaps, [28, 28, 30, 22]); assert.equal(s.avg, 27); assert.equal(s.flag, '')
+})
+test('P2-4: gaps more than 10 days apart, or an unusual average, need an expert', () => {
+  assert.equal(L.cycleStats(['2026-09-10', '2026-10-05', '2026-11-14', '2026-12-12'], 35, at).flag, 'irregular') // 25, 40, 28
+  assert.equal(L.cycleStats(['2026-09-10', '2026-10-08', '2026-11-12', '2026-12-10'], 35, at).flag, '', '28, 35, 28 differ by only 7')
+  assert.equal(L.cycleStats(['2026-09-01', '2026-10-11', '2026-11-19', '2026-12-19'], 35, at).flag, 'long')      // 40, 39, 30 → 36
+  assert.equal(L.cycleStats(['2026-09-01', '2026-10-11', '2026-11-19', '2026-12-19'], 45, at).flag, '', 'up to 45 days is usual 1–3 years after a first period')
+  assert.equal(L.cycleStats(['2026-09-20', '2026-10-08', '2026-10-27', '2026-11-15', '2026-12-04'], 35, at).flag, 'short') // 18, 19, 19, 19
+})
+test('P2-4: a period more than 10 days later than usual is flagged', () => {
+  assert.equal(L.lateBy(['2026-11-10'], 28, at), 11) // day 39 of a 28-day cycle
+  assert.equal(L.lateBy(['2026-11-12'], 28, at), 0)
+  assert.equal(L.lateBy([], 28, at), 0)
+})
+test('P2-4: the expert message, and booking shows the doctors for periods and hormones', () => {
+  assert.match(C.CYCLE.expert, /follow up with an expert.*book an appointment/)
+  const cycleDocs = C.DOCTORS.filter(d => C.CYCLE_DOCTORS.includes(d.spec)).map(d => d.name)
+  assert.deepEqual(cycleDocs, ['Dr Sarin', 'Dr Sohan', 'Dr Himanshi', 'Dr Keerthi', 'Dr Sonam', 'Dr Aparimay'])
+})
