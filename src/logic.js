@@ -29,6 +29,29 @@ export function clean(o) {
   return b
 }
 
+// Phase 2: the last 4 months of periods.
+// The last n months as 'YYYY-MM', oldest first, ending with this month.
+export const lastMonths = (n, now = new Date()) => Array.from({ length: n }, (_, i) => iso(new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1)).slice(0, 7))
+export const monthName = m => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString('en-IN', { month: 'long' }) }
+// Which of this month and the 3 before have a period start, and once all 4 do, the gaps between
+// the starts in that time. The cycle needs a look when the gaps differ by more than 10 days
+// (irregular), or the average is outside the usual 21 days to `top` (35, or 45 soon after a first period).
+export function cycleStats(periods, top = 35, now = new Date()) {
+  const months = lastMonths(4, now), logged = months.map(m => periods.some(p => p.startsWith(m)))
+  if (!logged.every(Boolean)) return { months, logged, ready: false }
+  const g = gaps(periods.filter(p => p >= months[0] + '-01')).map(x => x.n)
+  const avg = Math.round(g.reduce((a, b) => a + b, 0) / g.length), lo = Math.min(...g), hi = Math.max(...g)
+  const flag = hi - lo > 10 ? 'irregular' : avg > top ? 'long' : avg < 21 ? 'short' : ''
+  return { months, logged, ready: true, gaps: g, avg, lo, hi, flag }
+}
+// Days past the usual next start, counted only when it is more than 10 days.
+export function lateBy(periods, usual, now = new Date()) {
+  const last = periods.at(-1)
+  if (!last) return 0
+  const over = dayNum(iso(now)) - dayNum(last) - usual
+  return over > 10 ? over : 0
+}
+
 // The last n days as dates, oldest first, ending today.
 export const lastDays = (n, end = new Date()) => Array.from({ length: n }, (_, i) => { const t = new Date(end); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - (n - 1 - i)); return iso(t) })
 export const weekday = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getDay() }

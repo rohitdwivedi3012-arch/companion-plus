@@ -59,19 +59,35 @@ fieldset.card{margin:0;padding:20px}fieldset.card legend{float:left;width:100%;l
 /* The helpline must be easy to see: bold, larger, on a warm band with a strong edge. */
 .helpline{margin:0;font-size:20px;line-height:1.45;font-weight:700;color:var(--ink);background:var(--t-sun);border-left:6px solid var(--coral);border-radius:12px;padding:14px 16px}.helpline a{font-weight:800;white-space:nowrap;color:var(--go);text-decoration-thickness:2px;text-underline-offset:3px}.flag{display:inline-block;width:27px;height:18px;vertical-align:-3px;margin-left:4px;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
 
-/* day keys */
 h3{font:700 18px/1.2 "Baloo 2",system-ui;margin:22px 0 2px}h3+.sub{margin-bottom:8px}
-.rail.days{grid-auto-columns:62px;gap:9px;padding-block:6px 12px;align-items:end}
-.rail.days .today{width:80px}.rail.days{grid-template-columns:80px}
-.key{display:grid;justify-items:center;align-content:center;gap:3px;height:96px;padding:6px 2px;border-radius:14px;text-align:center;background:var(--pale);box-shadow:0 6px 0 var(--edge);scroll-snap-align:start;line-height:1.1}
-.key small{font-weight:700}.key b{font:700 23px/1 "Baloo 2",system-ui}.key svg{width:19px;height:22px;fill:none;stroke:var(--coral);stroke-width:2.2;stroke-linejoin:round}
-.today{height:108px}.today b{font-size:29px}.today svg{width:23px;height:27px}
-@media(hover:hover){.key:hover{transform:translateY(-2px);box-shadow:0 8px 0 var(--edge)}}.key:active{transform:translateY(5px);box-shadow:0 1px 0 var(--edge)}
-.key[aria-pressed=true]{--edge:light-dark(#8f2f20,#7c2a1d);background:light-dark(#c74634,#c74634);color:#fff;transform:translateY(4px);box-shadow:0 2px 0 var(--edge)}
-.key[aria-pressed=true] small{color:#fff}.key em{font-style:normal;font-weight:700;font-size:14px;line-height:22px;text-decoration:underline;text-underline-offset:3px}.today em{line-height:27px}
-.older svg{stroke:var(--go);width:26px;height:26px;stroke-linecap:round}.older small{color:var(--ink)}
-.pop{animation:press .35s ease-out}.pop em{animation:fill .6s cubic-bezier(.2,.9,.3,1.5)}
-@keyframes press{0%{transform:none}45%{transform:translateY(7px)}}@keyframes fill{0%{transform:translateY(-16px) scale(.3)}}
+
+/* cycle calendar: round days, period starts in warm coral with a drop */
+.cal{max-width:460px;margin:4px 0 8px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cal-head h3{margin:0;font-size:20px}
+.cal-move{display:grid;place-items:center;width:44px;padding:0;border-radius:50%;background:var(--pale)}.cal-move svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal-grid i{font-style:normal;font-size:13px;font-weight:700;color:var(--soft);text-align:center}
+.cday{position:relative;display:grid;place-items:center;aspect-ratio:1;min-height:0;padding:0;border-radius:50%;text-align:center;background:var(--pale);font-variant-numeric:tabular-nums}
+.cday b{font-weight:700;font-size:16px;line-height:1}
+.cday.today{box-shadow:inset 0 0 0 2.5px var(--go)}
+@media(hover:hover){.cday:not(:disabled):hover{background:var(--t-blush)}}
+.cday[aria-pressed=true]{background:#c74634;color:#fff}.cday[aria-pressed=true]:hover{background:#b23d2c}
+.cday svg{position:absolute;bottom:3px;width:10px;height:12px;fill:#fff}
+.cday:disabled{background:none;color:var(--soft);opacity:.45}
+.pop{animation:press .35s ease-out}@keyframes press{0%{transform:none}45%{transform:scale(.85)}}
+.logged,.fine{display:flex;gap:8px;align-items:flex-start;font-weight:700;color:var(--ok);margin:12px 0 0}
+.logged svg,.fine svg,.mchip svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.cal-hint{margin:12px 0 0}
+
+/* last 4 months, then the average */
+.mchips{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.mchip{display:grid;justify-items:center;gap:2px;padding:12px 4px;border-radius:16px;border:2px dashed var(--field);font-weight:700;text-align:center}
+.mchip span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--pale);color:var(--go)}.mchip span b{font-size:22px;line-height:1}
+.mchip small{font-weight:400}.mchip.on{border:2px solid transparent;background:var(--t-blush)}.mchip.on span{background:#c74634;color:#fff}
+.avg{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin:20px 0 6px;padding:16px 18px;border-radius:18px;background:var(--t-blush)}
+.avg-num{display:flex;align-items:center;gap:12px}.avg-num b{font:700 52px/1 "Baloo 2",system-ui}.avg-num span{line-height:1.25}
+.gaps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:0}.gaps li{margin:0;padding:2px 10px;border-radius:9px;background:var(--card);font-weight:700;font-size:15px}
+.expert{background:var(--t-sun);border-left:6px solid var(--coral);border-radius:14px;padding:14px 16px;margin-top:14px}.expert p{margin:0 0 10px}.expert .go{margin-top:4px}
 
 /* picture cards */
 .media{position:relative;display:grid;place-items:center;height:128px;padding:12px;border-radius:14px;overflow:hidden;background:var(--t-mint)}

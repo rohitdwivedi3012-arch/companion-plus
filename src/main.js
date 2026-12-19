@@ -19,7 +19,9 @@ const U = { view: 'loading', tab: 'home', draft: '', find: '', sym: [], note: ''
   // The sign-up, log-in and forgot pages: typed values, errors under each box, and where in the steps.
   f: {}, fe: {}, show: {}, step: 'ask', opts: null, found: null, token: '', got: '',
   // After login: today's face, the chat (never saved), and the booking being made.
-  mood: '', moodGo: false, chat: [], chatHello: '', chatBusy: false, chatErr: '', left: null, msg: '', crisis: false, pick: {}, booked: null }
+  mood: '', moodGo: false, chat: [], chatHello: '', chatBusy: false, chatErr: '', left: null, msg: '', crisis: false, pick: {}, booked: null,
+  // Phase 2: the month shown on the cycle calendar ('' is this month) and the booking page's filter.
+  cal: '', docFilter: '' }
 
 /* ---------- saving ---------- */
 let dirty = false, saving = false, timer
@@ -97,12 +99,33 @@ const media = (art, tint, ...badges) => `<span class="media ${tint}">${art}<span
 const pic = (a, v, m, title, kind = '', meta = '', tags = '') => `<button class="pic" data-a="${a}" data-v="${v}">${m}<b>${title}</b>${kind && `<span>${kind}</span>`}${meta && `<small>${meta}</small>`}${tags && `<span class="tags">${tags}</span>`}</button>`
 const rail = (id, cards, c = '') => `<div class="rail ${c}" id="${id}">${cards.join('')}</div>`
 const DROP = '<svg viewBox="0 0 24 28" aria-hidden="true"><path d="M12 2C8 9 4 13 4 18a8 8 0 0 0 16 0c0-5-4-9-8-16z"/></svg>'
-// The last two weeks as keys, today first. A logged start is a pressed key with a full drop.
-const dayKeys = () => [...Array.from({ length: 14 }, (_, i) => {
-  const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - i)
-  const iso = [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(x => String(x).padStart(2, '0')).join('-'), on = S.periods.includes(iso)
-  return `<button class="key ${i ? '' : 'today'} ${iso === U.pop ? 'pop' : ''}" data-a="day" data-v="${iso}" aria-pressed="${on}" aria-label="Period started ${i ? '' : 'today, '}${t.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${i ? DAYS[t.getDay()] : 'Today'}</small><b>${t.getDate()}</b>${on ? '<em>Undo</em>' : DROP}</button>`
-}), `<button class="key older" data-a="tab" data-v="track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH.cal}"/></svg><small>Older date</small></button>`]
+// P2-1: a month calendar. Tap the day a period started; tap it again to undo. Future days can't be picked.
+const thisMonth = () => L.today().slice(0, 7)
+const moveMonth = (m, by) => { const [y, mo] = m.split('-').map(Number); return L.iso(new Date(y, mo - 1 + by, 1)).slice(0, 7) }
+const EARLIEST = () => moveMonth(thisMonth(), -11)
+function calendar() {
+  const m = U.cal || thisMonth(), [y, mo] = m.split('-').map(Number), n = new Date(y, mo, 0).getDate(), lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7, today = L.today()
+  const days = Array.from({ length: n }, (_, i) => {
+    const d = `${m}-${String(i + 1).padStart(2, '0')}`, on = S.periods.includes(d), future = d > today
+    return `<button class="cday ${d === today ? 'today' : ''} ${d === U.pop ? 'pop' : ''}" data-a="day" data-v="${d}" aria-pressed="${on}" ${future ? 'disabled' : ''} aria-label="${new Date(y, mo - 1, i + 1).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}${d === today ? ', today' : ''}${on ? ', period started' : ''}"><b>${i + 1}</b>${on ? DROP : ''}</button>`
+  }).join('')
+  const has = S.periods.some(p => p.startsWith(m))
+  return `<div class="cal" id="cal"><div class="cal-head"><button class="cal-move" data-a="calMove" data-v="-1" aria-label="Previous month" ${m <= EARLIEST() ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h3 aria-live="polite">${L.monthName(m)} ${y}</h3><button class="cal-move" data-a="calMove" data-v="1" aria-label="Next month" ${m >= thisMonth() ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+<div class="cal-grid">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<i aria-hidden="true">${d[0]}</i>`).join('')}${'<span aria-hidden="true"></span>'.repeat(lead)}${days}</div>
+${has ? `<p class="logged" role="status">${BADGE_TICK}${m === thisMonth() ? `Your current month cycle is logged (${L.monthName(m)}).` : `Your ${L.monthName(m)} cycle is logged.`}</p>` : `<p class="s cal-hint">${m === thisMonth() ? 'Tap the day your period started this month.' : `Tap the day your period started in ${L.monthName(m)}.`}</p>`}</div>`
+}
+const BADGE_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'
+// P2-3 and P2-4: this month and the 3 before, then the average gap and what it means.
+function fourMonths() {
+  const top = L.upper(S.ans), st = L.cycleStats(S.periods, top), done = st.logged.filter(Boolean).length
+  const chipsHtml = st.months.map((m, i) => `<button class="mchip ${st.logged[i] ? 'on' : ''}" data-a="calTo" data-v="${m}"><span>${st.logged[i] ? BADGE_TICK : '<b aria-hidden="true">+</b>'}</span>${L.monthName(m).slice(0, 3)}<small>${st.logged[i] ? 'Logged' : 'Add'}</small></button>`).join('')
+  const head = `<h2>Your last 4 months</h2><p class="sub">${st.ready ? 'All 4 months are logged.' : `${done} of 4 months logged. Add the day your period started in each month to see your average gap.`}</p><div class="steps" aria-hidden="true">${st.logged.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</div><div class="mchips">${chipsHtml}</div>`
+  if (!st.ready) return head
+  const verdict = S.ans.horm === 'Yes' ? `<p class="s">${C.CYCLE.horm}</p>`
+    : st.flag ? `<div class="expert" role="status"><p><b>${st.flag === 'irregular' ? C.CYCLE.irregular(st.lo, st.hi) : st.flag === 'long' ? C.CYCLE.long(st.avg, top) : C.CYCLE.short(st.avg)}</b></p><p>${C.CYCLE.expert}</p>${btn('bookFor', 'Book a doctor', 'go')}</div>`
+    : `<p class="fine">${BADGE_TICK}${C.CYCLE.regular}</p>`
+  return `${head}<div class="avg" id="avg"><div class="avg-num"><b>${st.avg}</b><span>days on average<br>between periods</span></div><ul class="gaps">${st.gaps.map(n => `<li>${n} days</li>`).join('')}</ul></div>${verdict}`
+}
 const HELPLINE = `<p class="helpline">In case you are not comfortable speaking, reach out to Tele‑MANAS, reachable anytime on <a href="tel:14416">14416</a> or <a href="tel:18008914416">1800-891-4416</a> ${FLAG}</p>`
 // The four choices on Home: [page, title, line under it, icon, tint]
 const HUB = [
@@ -126,6 +149,12 @@ function doctor(d, i) {
 <label class="f" for="bd-${i}">Date</label><input type="date" id="bd-${i}" data-bd="${i}" min="${today}" max="${ahead}" value="${p.d || ''}">
 <fieldset><legend>Time</legend><div class="chips">${C.SLOTS.map(t => `<button data-a="slot" data-v="${i}|${t}" aria-pressed="${p.t === t}" ${past(t) ? 'disabled' : ''}>${L.clock(t)}</button>`).join('')}</div></fieldset>
 ${p.err ? `<p class="err" role="alert">${esc(p.err)}</p>` : ''}<button class="go wide" data-a="book" data-v="${i}">Book appointment</button></div></details>`
+}
+// Every gap, and every logged date with Remove. Moved here from Track in Phase 2.
+function gapsAll() {
+  const g = L.gaps(S.periods), hi = L.upper(S.ans)
+  return `<h2>Days between periods</h2>${g.length ? g.slice(-8).reverse().map(x => `<div class="bar ${x.n < 21 || x.n > hi ? 'out' : ''}"><span>${L.nice(x.from).replace(/ \d{4}$/, '')}</span><i style="width:${Math.max(4, Math.min(100, x.n))}%"></i><b>${x.n} days</b></div>`).join('') + `<p class="s">Coral bars are outside 21 to ${hi} days. If you forgot to log a period, the gap will look too long.</p>` : '<p>Log two start dates to see your first gap. Old dates from memory or your calendar count too.</p>'}
+${S.periods.length ? `<details><summary>Logged dates (${S.periods.length})</summary><div>${[...S.periods].reverse().map(p => `<div class="li"><div>${L.nice(p)}</div>${btn('unlog', 'Remove', 'txt', p)}</div>`).join('')}</div></details>` : ''}`
 }
 // A card that opens another site in a new tab: emoji picture, title, one line, and where it goes.
 const PLAY = 'M8 5v14l11-7z', BAG = 'M6 8h12l-1 12H7zM9 8V6a3 3 0 0 1 6 0v2'
@@ -240,7 +269,7 @@ ${asked ? '' : `<div class="chips starts">${C.CHAT_STARTS.map(t => `<button data
     return `${page('Book an appointment', 'Choose a doctor, then pick a date and a time.')}<div class="sec docs"><div class="side">
 ${card(`${media(SCENE.visit, 'sky banner')}<p class="note"><b>Sample doctors.</b> This is a prototype: booking here doesn’t contact anyone.</p>`)}
 ${card(`<h2>Your appointments</h2>${soon.length ? soon.map(a => { const d = C.DOCTORS[a.doc]; return `<div class="li"><div><b>${d.name}</b> · ${d.spec}<div class="s">${longDate(a.d)}, ${L.clock(a.t)} · Ref ${a.id}</div></div>${btn('unbook', 'Cancel', 'txt', a.id)}</div>` }).join('') : '<p class="s">None booked yet. Open a doctor to book.</p>'}`)}</div>
-${card(`<h2>Doctors</h2><p class="sub">${count(C.DOCTORS.length, 'doctor')}. Tap one to see details and book.</p>${C.DOCTORS.map(doctor).join('')}`, 'list')}</div>`
+${card(`<h2>Doctors</h2>${U.docFilter ? `<p class="sub">Showing gynaecologists and endocrinologists, the experts for periods and hormones. ${btn('docAll', 'Show all doctors', 'txt')}</p>` : `<p class="sub">${count(C.DOCTORS.length, 'doctor')}. Tap one to see details and book.</p>`}${C.DOCTORS.map((d, i) => !U.docFilter || C.CYCLE_DOCTORS.includes(d.spec) ? doctor(d, i) : '').join('')}`, 'list')}</div>`
   },
 
   cycle: () => {
@@ -252,13 +281,19 @@ ${card(`<h2>Doctors</h2><p class="sub">${count(C.DOCTORS.length, 'doctor')}. Tap
       explain: pic('tab', 'explain', media(SCENE.explain, 'mint', badge('list', count(C.MEDS.length, 'medicine'))), 'Look up a medicine', 'What it’s for and what to watch'),
       remind: pic('tab', 'remind', media(SCENE.remind, 'sky', badge('clock', on ? count(on, 'reminder') : 'None set')), 'Set a reminder', 'For the medicines you take'),
     }
+    const late = S.ans.horm === 'Yes' ? 0 : L.lateBy(S.periods, (L.cycleStats(S.periods, hi).avg) || hi)
     return `${page('Track your cycle')}<div class="sec">
+${late ? card(`<div class="expert" role="alert"><p><b>${C.CYCLE.late(late)}</b></p>${btn('bookFor', 'Book a doctor', 'go')}</div>`) : ''}
 ${card(`<h2>Your cycle today</h2><p class="sub">${S.ans.horm === 'Yes' ? 'Hormonal contraception, pregnancy or breastfeeding changes your cycle, so the day count may not mean much now.' : d > 91 ? 'It has been more than 90 days. Book a doctor’s visit, and take a pregnancy test if that’s possible.' : `The next period usually starts between day 21 and day ${hi}.`}</p>
 ${rail('r-today', [
-  pic('tab', 'track', media(board(d, hi), 'mint', d ? badge('cal', 'Day ' + d) : ''), d ? `Day ${d} of this cycle` : 'No period logged yet', '', d ? `Started ${L.nice(last)}` : 'Log your last period to start the count', `${d ? '<i class="k-now">Today</i>' : ''}${d > 1 ? '<i class="k-past">So far</i>' : ''}<i class="k-next">Usual start</i>`),
+  pic('jump', 'cal', media(board(d, hi), 'mint', d ? badge('cal', 'Day ' + d) : ''), d ? `Day ${d} of this cycle` : 'No period logged yet', '', d ? `Started ${L.nice(last)}` : 'Log your last period to start the count', `${d ? '<i class="k-now">Today</i>' : ''}${d > 1 ? '<i class="k-past">So far</i>' : ''}<i class="k-next">Usual start</i>`),
   pic('openTip', '', media(ART[tip.art], 'sun'), tip.title, 'Today’s tip', tip.source ? `Source: ${tip.source[0]}` : ''),
-  pic('tab', 'track', media(SCENE.track, 'blush', g ? badge('cal', count(g.n, 'day')) : ''), 'Days between periods', g ? 'Your latest gap' : 'Log two dates to see your first gap', `${count(S.periods.length, 'date')} logged`),
-], 'big')}<h3>Did your period start?</h3><p class="sub">Tap the first day. Tap it again to undo.</p>${rail('r-days', dayKeys(), 'days')}`)}
+  pic('jump', 'gapsCard', media(SCENE.track, 'blush', g ? badge('cal', count(g.n, 'day')) : ''), 'Days between periods', g ? 'Your latest gap' : 'Log two dates to see your first gap', `${count(S.periods.length, 'date')} logged`),
+], 'big')}`)}
+${card(`<h2>Log your period</h2><p class="sub">Tap the first day of each period. Tap it again to undo.</p>${calendar()}
+<details><summary>Log an older date</summary><div><label class="f" for="pd">First day of a period</label><input type="date" id="pd" max="${L.today()}"><div class="row">${btn('log', 'Save date', 'alt')}</div></div></details>`)}
+${card(fourMonths())}
+<section class="card" id="gapsCard">${gapsAll()}</section>
 ${due && card(`<h2>Medicines today</h2><p class="sub">Tick each one when you’ve taken it.</p>${due}`)}
 ${card(`<h2>${S.path === 'post' ? 'Make sense of your treatment' : 'Get ready to ask for help'}</h2><p class="sub">Pick what would help you most right now.</p>${rail('r-tools', (S.path === 'post' ? ['explain', 'visit', 'remind', 'check'] : ['check', 'visit', 'explain', 'remind']).map(k => tools[k]))}`)}
 ${card(`<h2>${S.path === 'post' ? 'What to do after a diagnosis' : 'What to do before a diagnosis'}</h2><p class="sub">${n} of ${list.length} done. Go in any order.</p><div class="steps" aria-hidden="true">${list.map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>
@@ -295,10 +330,7 @@ ${S.own.map((q, i) => `<div class="li"><div>${esc(q)}</div>${btn('unown', 'Remov
   },
 
   track: () => {
-    const g = L.gaps(S.periods), hi = L.upper(S.ans)
-    return `${page('Your periods and signs')}<div class="sec"><section class="card">${media(SCENE.track, 'blush banner', badge('cal', `${count(S.periods.length, 'date')} logged`))}<label class="f" for="pd">First day of a period</label><input type="date" id="pd" max="${L.today()}"><div class="row">${btn('log', 'Save date')}</div></section><section class="card">
-<h2>Days between periods</h2>${g.length ? g.slice(-8).reverse().map(x => `<div class="bar ${x.n < 21 || x.n > hi ? 'out' : ''}"><span>${L.nice(x.from).replace(/ \d{4}$/, '')}</span><i style="width:${Math.max(4, Math.min(100, x.n))}%"></i><b>${x.n} days</b></div>`).join('') + `<p class="s">Coral bars are outside 21 to ${hi} days. If you forgot to log a period, the gap will look too long.</p>` : '<p>Log two start dates to see your first gap. Old dates from memory or your calendar count too.</p>'}
-${S.periods.length ? `<details><summary>Logged dates (${S.periods.length})</summary><div>${[...S.periods].reverse().map(p => `<div class="li"><div>${L.nice(p)}</div>${btn('unlog', 'Remove', 'txt', p)}</div>`).join('')}</div></details>` : ''}</section><section class="card">
+    return `${page('Your periods and signs')}<div class="sec"><section class="card">${media(SCENE.track, 'blush banner', badge('cal', `${count(S.periods.length, 'date')} logged`))}<h2>Periods</h2><p class="sub">Log your periods and see the gaps between them on Track your cycle.</p><div class="row">${btn('tab', 'Log a period', 'go', 'cycle')}</div></section><section class="card">
 <h2>How is today?</h2><p class="sub">Pick any signs you notice. They’re saved with today’s date.</p>${chips('sym', C.SYMPTOMS, U.sym)}<label class="f" for="note">Note (optional)</label><input id="note" value="${esc(U.note)}" maxlength="300"><div class="row">${btn('saveNote', 'Save for today')}</div>
 ${S.notes.map((n, i) => [n, i]).reverse().slice(0, 30).map(([n, i]) => `<div class="li"><div><b>${L.nice(n.d)}</b><br>${esc([...n.s, n.t].filter(Boolean).join(', '))}</div>${btn('unnote', 'Remove', 'txt', i)}</div>`).join('')}</section></div>`
   },
@@ -392,7 +424,7 @@ function maybeTip() {
 }
 
 const openTab = v => {
-  hideToast(); U.tip = null; U.again = false; U.tab = v; U.booked = null
+  hideToast(); U.tip = null; U.again = false; U.tab = v; U.booked = null; U.docFilter = ''; if (v === 'cycle') U.cal = ''
   if (v === 'mood') { U.mood = ''; U.moodGo = false }
   draw(true)
   if (v === 'chat') { const m = $('#main'); m.scrollTop = m.scrollHeight }
@@ -626,6 +658,12 @@ const A = {
     U.pick = {}; U.booked = id; draw(true)
   },
   booked() { U.booked = null; draw(true) },
+  // From the cycle page: the booking page, showing the doctors for periods and hormones.
+  bookFor() { A.tab('doctors'); U.docFilter = 'cycle'; draw(true) },
+  docAll() { U.docFilter = ''; draw() },
+  calMove(v) { const m = moveMonth(U.cal || thisMonth(), +v); if (m >= EARLIEST() && m <= thisMonth()) { U.cal = m; draw() } },
+  calTo(v) { if (/^\d{4}-\d\d$/.test(v)) { U.cal = v; draw() } A.jump('cal') },
+  jump(id) { document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) },
   unbook(v) { if (S.appts.some(a => a.id === v)) change(() => S.appts = S.appts.filter(a => a.id !== v), 'Appointment cancelled.') },
   moodSave() {
     if (!S.moodSave) return change(() => { S.moodSave = true; if (U.mood) S.moods[L.today()] = U.mood }, 'Your moods will be saved from now on.')

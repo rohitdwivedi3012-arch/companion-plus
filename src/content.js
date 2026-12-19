@@ -219,3 +219,16 @@ export const CHAT_HELLO = 'Hi, I’m Your Companion. I can talk about your physi
 export const CHAT_STARTS = ['My period is late', 'I feel low and tired', 'Is my bleeding normal?', 'How can I sleep better?']
 // Words that mean someone may be in danger. The page then puts the helpline first.
 export const CRISIS = /\b(suicid\w*|kill (my ?self|me)|end (my|it all)|want to die|self[- ]?harm|hurt(ing)? myself|cut(ting)? myself|no reason to live|marna chahti|jeena nahi)\b/i
+
+/* ---------- Phase 2: tracking the cycle ---------- */
+export const CYCLE = {
+  expert: 'We’d appreciate it if you could follow up with an expert. We can help you book an appointment with a doctor on Companion+.',
+  irregular: (lo, hi) => `The gaps between your periods range from ${lo} to ${hi} days. A difference of more than 10 days means your cycle is irregular.`,
+  long: (avg, top) => `On average, your periods start ${avg} days apart. That is longer than the usual 21 to ${top} days.`,
+  short: avg => `On average, your periods start ${avg} days apart. That is shorter than the usual 21 days.`,
+  regular: 'Your cycle looks regular: the gaps are within the usual range and stay within 10 days of each other.',
+  late: n => `Your period is ${n} days later than usual. If there’s any chance you could be pregnant, take a home pregnancy test. If it’s negative and your period still hasn’t come, please see a doctor.`,
+  horm: 'Hormonal contraception, pregnancy or breastfeeding change your cycle, so these numbers may not mean much right now.',
+}
+// The doctors shown from "Book a doctor" on the cycle page.
+export const CYCLE_DOCTORS = ['Gynaecologist', 'Endocrinologist']
